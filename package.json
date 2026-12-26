@@ -1,0 +1,28 @@
+{
+  "name": "zamedu",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:api": "pnpm --filter @zamedu/api dev",
+    "dev:web": "pnpm --filter @zamedu/web dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:api": "pnpm --filter @zamedu/api test",
+    "test:isolation": "pnpm --filter @zamedu/api test:isolation",
+    "db:generate": "pnpm --filter @zamedu/api db:generate",
+    "db:migrate": "pnpm --filter @zamedu/api db:migrate",
+    "db:migrate:deploy": "pnpm --filter @zamedu/api db:migrate:deploy",
+    "db:seed": "pnpm --filter @zamedu/api db:seed"
+  },
+  "devDependencies": {
+    "turbo": "^2.4.4",
+    "typescript": "^5.8.2"
+  }
+}

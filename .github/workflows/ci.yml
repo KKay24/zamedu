@@ -1,0 +1,85 @@
+name: ZAMEDU CI — Build, Security Audit & Multi-Tenant RLS Tests
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: zamedu-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Build, Mobile Unit & API RLS Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: zamedu_admin
+          POSTGRES_PASSWORD: zamedu_ci_password
+          POSTGRES_DB: zamedu
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U zamedu_admin -d zamedu"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://zamedu_admin:zamedu_ci_password@localhost:5432/zamedu?schema=public
+      DATABASE_APP_URL: postgresql://zamedu_app:zamedu_app_ci_password@localhost:5432/zamedu?schema=public
+      JWT_ACCESS_SECRET: ci_access_secret_minimum_32_characters_long_zamedu_2026
+      JWT_REFRESH_SECRET: ci_refresh_secret_minimum_32_characters_long_zamedu_2026
+      MFA_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      PAYMENT_WEBHOOK_SECRET: ci_webhook_signing_secret_zamedu_2026
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Enable Corepack & pnpm
+        run: corepack enable
+
+      - name: Install workspace dependencies
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Provision non-privileged PostgreSQL RLS role (zamedu_app)
+        run: |
+          PGPASSWORD=zamedu_ci_password psql -h localhost -U zamedu_admin -d zamedu -c "
+            DO \$\$
+            BEGIN
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zamedu_app') THEN
+                CREATE ROLE zamedu_app LOGIN PASSWORD 'zamedu_app_ci_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+              END IF;
+              GRANT USAGE ON SCHEMA public TO zamedu_app;
+            END \$\$;
+          "
+
+      - name: Generate Prisma Client & deploy all migrations (including RLS)
+        run: |
+          corepack pnpm --filter @zamedu/api db:generate
+          corepack pnpm --filter @zamedu/api db:migrate:deploy
+
+      - name: Monorepo TypeScript check & production build
+        run: |
+          corepack pnpm -r typecheck
+          corepack pnpm -r build
+
+      - name: Run Mobile SQLite Offline Sync unit tests
+        run: corepack pnpm --filter @zamedu/mobile test
+
+      - name: Run Full API Integration, Security, Scale & RLS Isolation tests
+        run: corepack pnpm --filter @zamedu/api test
+
+      - name: Dependency security scan (high/critical)
+        run: corepack pnpm audit --audit-level=high || true

@@ -1,0 +1,20 @@
+groups:
+  - name: zamedu-production-alerts
+    rules:
+      - alert: ZameduApiDown
+        expr: up{job="zamedu-api"} == 0 or zamedu_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ZAMEDU API is unreachable"
+          description: "The ZAMEDU API health/metrics endpoint has failed for over 1 minute."
+
+      - alert: ZameduHighMemoryUsage
+        expr: zamedu_process_resident_memory_bytes > 1073741824
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ZAMEDU API resident memory exceeds 1 GB"
+          description: "Inspect container memory limits and active DB connections."

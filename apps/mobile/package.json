@@ -1,0 +1,41 @@
+{
+  "name": "@zamedu/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "description": "ZAMEDU shared React Native (Expo Router) mobile application with role-based portals and SQLite offline sync.",
+  "scripts": {
+    "dev": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.67.1",
+    "@zamedu/api-client": "workspace:*",
+    "@zamedu/types": "workspace:*",
+    "@zamedu/utils": "workspace:*",
+    "expo": "~53.0.9",
+    "expo-constants": "~17.1.6",
+    "expo-device": "~7.1.4",
+    "expo-linking": "~7.1.5",
+    "expo-notifications": "~0.31.2",
+    "expo-router": "~5.0.6",
+    "expo-secure-store": "~14.2.3",
+    "expo-sqlite": "~15.2.10",
+    "expo-status-bar": "~2.2.3",
+    "react": "19.0.0",
+    "react-native": "0.79.2",
+    "react-native-safe-area-context": "5.4.0",
+    "react-native-screens": "~4.10.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.25.2",
+    "@types/react": "~19.0.10",
+    "typescript": "^5.8.2",
+    "vitest": "^3.2.7"
+  }
+}

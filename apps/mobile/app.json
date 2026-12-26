@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "ZAMEDU",
+    "slug": "zamedu-mobile",
+    "version": "1.0.0",
+    "scheme": "zamedu",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#173B65"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "zm.zamedu.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#173B65"
+      },
+      "package": "zm.zamedu.app"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-sqlite",
+      "expo-notifications"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "apiBaseUrl": "http://localhost:4000/api/v1"
+    }
+  }
+}
