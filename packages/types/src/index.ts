@@ -125,6 +125,26 @@ export const PERMISSIONS = {
   STUDENTS_DOCUMENTS_VIEW: 'students.documents.view',
   STUDENTS_MEDICAL_VIEW: 'students.medical.view',
   STUDENTS_NUMBERING_CONFIGURE: 'students.numbering.configure',
+
+  // E-Library Permissions
+  LIBRARY_ACCESS: 'library.access',
+  LIBRARY_RESOURCE_VIEW: 'library.resource.view',
+  LIBRARY_RESOURCE_UPLOAD: 'library.resource.upload',
+  LIBRARY_RESOURCE_EDIT: 'library.resource.edit',
+  LIBRARY_RESOURCE_ARCHIVE: 'library.resource.archive',
+  LIBRARY_RESOURCE_APPROVE: 'library.resource.approve',
+  LIBRARY_RESOURCE_PUBLISH: 'library.resource.publish',
+  LIBRARY_RESOURCE_DOWNLOAD: 'library.resource.download',
+  LIBRARY_RESOURCE_MANAGE_LICENCE: 'library.resource.manage_licence',
+  LIBRARY_CATEGORY_MANAGE: 'library.category.manage',
+  LIBRARY_COLLECTION_MANAGE: 'library.collection.manage',
+  LIBRARY_READING_LIST_CREATE: 'library.reading_list.create',
+  LIBRARY_READING_LIST_ASSIGN: 'library.reading_list.assign',
+  LIBRARY_LOAN_MANAGE: 'library.loan.manage',
+  LIBRARY_RESERVATION_MANAGE: 'library.reservation.manage',
+  LIBRARY_ANALYTICS_VIEW: 'library.analytics.view',
+  LIBRARY_SETTINGS_MANAGE: 'library.settings.manage',
+  LIBRARY_STORAGE_VIEW: 'library.storage.view',
 } as const;
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -178,6 +198,7 @@ export interface UserMembershipSummary {
   tenantSlug: string;
   institutionId: string | null;
   institutionName: string | null;
+  institutionSlug?: string | null;
   institutionType: InstitutionType | null;
   status: MembershipStatus;
   roles: {
@@ -195,6 +216,8 @@ export interface AuthTokensResponse {
   expiresIn: string;
   mfaRequired?: boolean;
   mfaChallengeToken?: string;
+  activeTenantId?: string | null;
+  activeInstitutionId?: string | null;
   user?: AuthUserSummary;
 }
 

@@ -20,6 +20,7 @@ import { GuardiansModule } from './modules/guardians/guardians.module';
 import { HealthModule } from './modules/health/health.module';
 import { InstitutionsModule } from './modules/institutions/institutions.module';
 import { IntegrationsModule } from './modules/integrations/integrations.module';
+import { LibraryModule } from './modules/library/library.module';
 import { MobileSyncModule } from './modules/mobile-sync/mobile-sync.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PortalsModule } from './modules/portals/portals.module';
@@ -70,6 +71,7 @@ import { PrismaModule } from './prisma/prisma.module';
     SubscriptionsModule,
     IntegrationsModule,
     DocumentsModule,
+    LibraryModule,
   ],
   providers: [
     // Guard execution order: Rate Limiting -> JWT Auth -> Verified Tenant Context -> RBAC Permissions

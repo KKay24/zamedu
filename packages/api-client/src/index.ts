@@ -188,14 +188,23 @@ export class ZameduApiClient {
   }
 
   // Auth
-  login(payload: { email: string; password: string; mfaCode?: string }) {
+  login(payload: {
+    email: string;
+    password: string;
+    mfaCode?: string;
+    institutionSlug?: string;
+  }) {
     return this.request<AuthTokensResponse>('/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload),
     }, false);
   }
 
-  verifyMfa(payload: { mfaChallengeToken: string; code: string }) {
+  verifyMfa(payload: {
+    mfaChallengeToken: string;
+    code: string;
+    institutionSlug?: string;
+  }) {
     return this.request<AuthTokensResponse>('/auth/mfa/verify', {
       method: 'POST',
       body: JSON.stringify(payload),

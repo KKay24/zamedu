@@ -7,14 +7,16 @@ import { getDefaultLandingRoute } from '@/lib/navigation-access';
 import { Alert, Button, Card, Input } from '@/components/ui/primitives';
 
 export function LoginPage() {
-  const { user, activeTenantId, isAuthenticated, isLoading, login, verifyMfa } = useAuth();
+  const { user, activeTenantId, isAuthenticated, isLoading, login, verifyMfa, logout } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const institutionSlug = searchParams.get('institution')?.trim() || '';
+  const institutionSlug = searchParams.get('institution')?.trim().toLowerCase() || '';
 
   const institutionQuery = useQuery<{
     name: string;
+    slug: string;
+    tenantSlug: string;
     motto: string | null;
     primaryColor: string;
   }>({
@@ -31,6 +33,18 @@ export function LoginPage() {
     retry: false,
   });
   const brand = institutionQuery.data ?? null;
+  const invalidInstitutionPortal = Boolean(institutionSlug) && institutionQuery.isError;
+
+  const userBelongsToRequestedInstitution = Boolean(
+    user &&
+      brand &&
+      user.memberships.some(
+        (m) =>
+          m.status === 'ACTIVE' &&
+          (m.institutionSlug === brand.slug ||
+            (m.institutionId === null && m.tenantSlug === brand.tenantSlug)),
+      ),
+  );
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -41,17 +55,20 @@ export function LoginPage() {
 
   async function handleLoginSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (invalidInstitutionPortal) return;
     setError(null);
     setSubmitting(true);
     try {
-      const res = await login(email.trim(), password);
+      const res = await login(email.trim(), password, undefined, institutionSlug || undefined);
       if (res.mfaRequired && res.mfaChallengeToken) {
         setMfaChallengeToken(res.mfaChallengeToken);
       } else {
         queryClient.clear();
-        const nextTenantId = res.user?.isPlatformAdmin
-          ? null
-          : res.user?.memberships?.[0]?.tenantId ?? null;
+        const nextTenantId =
+          res.activeTenantId ??
+          (res.user?.isPlatformAdmin
+            ? null
+            : res.user?.memberships?.[0]?.tenantId ?? null);
         navigate(getDefaultLandingRoute(res.user ?? null, nextTenantId), { replace: true });
       }
     } catch (err) {
@@ -63,15 +80,21 @@ export function LoginPage() {
 
   async function handleMfaSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!mfaChallengeToken) return;
+    if (!mfaChallengeToken || invalidInstitutionPortal) return;
     setError(null);
     setSubmitting(true);
     try {
-      const res = await verifyMfa(mfaChallengeToken, mfaCode.trim());
+      const res = await verifyMfa(
+        mfaChallengeToken,
+        mfaCode.trim(),
+        institutionSlug || undefined,
+      );
       queryClient.clear();
-      const nextTenantId = res.user?.isPlatformAdmin
-        ? null
-        : res.user?.memberships?.[0]?.tenantId ?? null;
+      const nextTenantId =
+        res.activeTenantId ??
+        (res.user?.isPlatformAdmin
+          ? null
+          : res.user?.memberships?.[0]?.tenantId ?? null);
       navigate(getDefaultLandingRoute(res.user ?? null, nextTenantId), { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid verification code');
@@ -81,10 +104,83 @@ export function LoginPage() {
   }
 
   if (!isLoading && isAuthenticated && user) {
-    return <Navigate to={getDefaultLandingRoute(user, activeTenantId)} replace />;
+    if (!institutionSlug) {
+      return <Navigate to={getDefaultLandingRoute(user, activeTenantId)} replace />;
+    }
+    if (!institutionQuery.isLoading && brand && userBelongsToRequestedInstitution) {
+      return <Navigate to={getDefaultLandingRoute(user, activeTenantId)} replace />;
+    }
   }
 
   const isDev = import.meta.env.DEV;
+  const sessionMismatch = Boolean(
+    !isLoading &&
+      isAuthenticated &&
+      user &&
+      institutionSlug &&
+      brand &&
+      !userBelongsToRequestedInstitution,
+  );
+
+  const devAccounts = [
+    {
+      label: 'Super Admin',
+      email: 'superadmin@zamedu.zm',
+      password: 'ZameduAdmin#2026!',
+      slugs: [] as string[],
+    },
+    {
+      label: 'Tenant Owner (Lusaka)',
+      email: 'owner@lusakaheritage.edu.zm',
+      password: 'HeritageOwner#2026!',
+      slugs: ['lusaka-heritage-academy'],
+    },
+    {
+      label: 'Lubono College (Admin)',
+      email: 'lubonocollege24@gmail.com',
+      password: 'Lubono#2026!',
+      slugs: ['lubono-college-business-education'],
+    },
+    {
+      label: 'LCBE Student Portal',
+      email: 'mwape.banda@student.lubonocollege.edu.zm',
+      password: 'StudentLCBE#2026!',
+      slugs: ['lubono-college-business-education'],
+    },
+    {
+      label: 'Pinnacle College (Admin)',
+      email: 'pinnaclecollegebat@gmail.com',
+      password: 'Pinnacle#2026!',
+      slugs: ['pinnacle-college-business-technology'],
+    },
+    {
+      label: 'PCBT Student Portal',
+      email: 'chileshe.phiri@student.pinnaclecollege.edu.zm',
+      password: 'StudentPCBT#2026!',
+      slugs: ['pinnacle-college-business-technology'],
+    },
+    {
+      label: 'Parent Portal',
+      email: 'grace.banda@example.zm',
+      password: 'ParentPortal#2026!',
+      slugs: ['lusaka-heritage-academy'],
+    },
+    {
+      label: 'Teacher Portal',
+      email: 'k.mwila@lusakaheritage.edu.zm',
+      password: 'TeacherPortal#2026!',
+      slugs: ['lusaka-heritage-academy'],
+    },
+    {
+      label: 'Student Portal',
+      email: 'natasha.banda@student.lusakaheritage.edu.zm',
+      password: 'StudentPortal#2026!',
+      slugs: ['lusaka-heritage-academy'],
+    },
+  ];
+  const visibleDevAccounts = institutionSlug
+    ? devAccounts.filter((a) => a.slugs.includes(institutionSlug))
+    : devAccounts;
 
   return (
     <div className="flex min-h-screen flex-col justify-center bg-[#F8FAFC] px-4 py-12 sm:px-6 lg:px-8">
@@ -107,6 +203,44 @@ export function LoginPage() {
         </div>
 
         <Card className="p-6 sm:p-8">
+          {invalidInstitutionPortal && (
+            <Alert variant="error" className="mb-5">
+              This institution login portal link is invalid or inactive. Please return to your
+              institution&apos;s website and use the official login button.
+            </Alert>
+          )}
+
+          {sessionMismatch && brand && user && (
+            <div className="mb-5 space-y-3">
+              <Alert variant="warning">
+                You are currently signed in as <strong>{user.email}</strong>, which does not belong
+                to <strong>{brand.name}</strong>. Sign out first to access this institution&apos;s
+                SMS portal.
+              </Alert>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => navigate(getDefaultLandingRoute(user, activeTenantId))}
+                >
+                  Return to My Portal
+                </Button>
+                <Button
+                  type="button"
+                  className="flex-1"
+                  onClick={async () => {
+                    await logout();
+                    queryClient.clear();
+                    setError(null);
+                  }}
+                >
+                  Sign Out &amp; Continue
+                </Button>
+              </div>
+            </div>
+          )}
+
           {error && (
             <Alert variant="error" className="mb-5">
               {error}
@@ -119,10 +253,11 @@ export function LoginPage() {
                 label="Email Address"
                 type="email"
                 autoComplete="email"
-                placeholder="superadmin@zamedu.zm"
+                placeholder={brand ? `name@${brand.slug}.edu.zm` : 'superadmin@zamedu.zm'}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
+                disabled={invalidInstitutionPortal || sessionMismatch}
               />
               <Input
                 label="Password"
@@ -132,10 +267,17 @@ export function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
+                disabled={invalidInstitutionPortal || sessionMismatch}
               />
-              <Button type="submit" className="w-full" size="lg" isLoading={submitting}>
+              <Button
+                type="submit"
+                className="w-full"
+                size="lg"
+                isLoading={submitting}
+                disabled={invalidInstitutionPortal || sessionMismatch}
+              >
                 <Lock className="h-4 w-4" />
-                Sign In Securely
+                {brand ? `Sign In to ${brand.name}` : 'Sign In Securely'}
               </Button>
             </form>
           ) : (
@@ -172,97 +314,36 @@ export function LoginPage() {
             </form>
           )}
 
-          {isDev && !mfaChallengeToken && (
+          {isDev && !mfaChallengeToken && !sessionMismatch && visibleDevAccounts.length > 0 && (
             <div className="mt-6 rounded-lg border border-slate-200 bg-slate-50 p-3.5">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[#173B65]">
                 <ShieldCheck className="h-4 w-4 text-[#0D9488]" />
-                Local Development Seed Accounts
+                {brand ? `${brand.name} Demo Accounts` : 'Local Development Seed Accounts'}
               </div>
               <div className="mt-2 space-y-1.5 text-xs text-[#64748B]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('superadmin@zamedu.zm');
-                    setPassword('ZameduAdmin#2026!');
-                  }}
-                  className="block w-full rounded px-2 py-1 text-left hover:bg-slate-200/70"
-                >
-                  <span className="font-medium text-[#172033]">Super Admin:</span>{' '}
-                  superadmin@zamedu.zm
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('owner@lusakaheritage.edu.zm');
-                    setPassword('HeritageOwner#2026!');
-                  }}
-                  className="block w-full rounded px-2 py-1 text-left hover:bg-slate-200/70"
-                >
-                  <span className="font-medium text-[#172033]">Tenant Owner (Lusaka):</span>{' '}
-                  owner@lusakaheritage.edu.zm
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('lubonocollege24@gmail.com');
-                    setPassword('Lubono#2026!');
-                  }}
-                  className="block w-full rounded px-2 py-1 text-left hover:bg-slate-200/70"
-                >
-                  <span className="font-medium text-[#172033]">Lubono College (Luanshya):</span>{' '}
-                  lubonocollege24@gmail.com
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('mwape.banda@student.lubonocollege.edu.zm');
-                    setPassword('StudentLCBE#2026!');
-                  }}
-                  className="block w-full rounded px-2 py-1 text-left hover:bg-slate-200/70"
-                >
-                  <span className="font-medium text-[#172033]">LCBE Student Portal:</span>{' '}
-                  mwape.banda@student.lubonocollege.edu.zm
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('grace.banda@example.zm');
-                    setPassword('ParentPortal#2026!');
-                  }}
-                  className="block w-full rounded px-2 py-1 text-left hover:bg-slate-200/70"
-                >
-                  <span className="font-medium text-[#172033]">Parent Portal:</span>{' '}
-                  grace.banda@example.zm
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('k.mwila@lusakaheritage.edu.zm');
-                    setPassword('TeacherPortal#2026!');
-                  }}
-                  className="block w-full rounded px-2 py-1 text-left hover:bg-slate-200/70"
-                >
-                  <span className="font-medium text-[#172033]">Teacher Portal:</span>{' '}
-                  k.mwila@lusakaheritage.edu.zm
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('natasha.banda@student.lusakaheritage.edu.zm');
-                    setPassword('StudentPortal#2026!');
-                  }}
-                  className="block w-full rounded px-2 py-1 text-left hover:bg-slate-200/70"
-                >
-                  <span className="font-medium text-[#172033]">Student Portal:</span>{' '}
-                  natasha.banda@student.lusakaheritage.edu.zm
-                </button>
+                {visibleDevAccounts.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    onClick={() => {
+                      setEmail(acc.email);
+                      setPassword(acc.password);
+                      setError(null);
+                    }}
+                    className="block w-full rounded px-2 py-1 text-left hover:bg-slate-200/70"
+                  >
+                    <span className="font-medium text-[#172033]">{acc.label}:</span> {acc.email}
+                  </button>
+                ))}
               </div>
             </div>
           )}
         </Card>
 
         <p className="mt-6 text-center text-xs text-[#64748B]">
-          Protected by Argon2id, Refresh Token Rotation, RBAC & PostgreSQL Row-Level Security
+          {brand
+            ? `Restricted portal: only authorised ${brand.name} accounts may sign in here.`
+            : 'Protected by Argon2id, Refresh Token Rotation, RBAC & PostgreSQL Row-Level Security'}
         </p>
       </div>
     </div>

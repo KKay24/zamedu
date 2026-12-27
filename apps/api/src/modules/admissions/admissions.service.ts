@@ -360,6 +360,7 @@ export class AdmissionsService {
           secondaryColor: true,
           logoUrl: true,
           currency: true,
+          tenant: { select: { slug: true } },
         },
       });
       if (!found) return null;
@@ -391,6 +392,7 @@ export class AdmissionsService {
         name: found.name,
         code: found.code,
         slug: found.slug,
+        tenantSlug: found.tenant.slug,
         type: found.type,
         motto: found.motto,
         email: found.email,

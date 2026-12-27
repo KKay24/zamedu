@@ -36,3 +36,6 @@ export { NotificationsPage } from './communications/NotificationsPage';
 export { ParentPortalPage } from './portals/ParentPortalPage';
 export { TeacherPortalPage } from './portals/TeacherPortalPage';
 export { StudentPortalPage } from './portals/StudentPortalPage';
+
+// E-Library
+export { LibraryPage } from './library/LibraryPage';

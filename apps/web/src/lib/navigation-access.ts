@@ -17,6 +17,7 @@ import {
   HeartHandshake,
   Layers,
   LayoutDashboard,
+  Library,
   Rocket,
   ScrollText,
   Settings2,
@@ -365,6 +366,13 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         isVisible: (a) =>
           !a.isPlatformAdmin &&
           a.hasAnyPermission(PERMISSIONS.REPORT_CARDS_MANAGE, PERMISSIONS.PROMOTION_MANAGE),
+      },
+      {
+        to: '/library',
+        label: 'E-Library',
+        icon: Library,
+        isVisible: (a) =>
+          !a.isPlatformAdmin && a.hasAnyPermission(PERMISSIONS.LIBRARY_ACCESS),
       },
     ],
   },

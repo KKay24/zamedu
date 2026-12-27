@@ -58,6 +58,11 @@ const RegistrationConfigPage = lazy(() =>
     default: m.RegistrationConfigPage,
   })),
 );
+const LibraryPage = lazy(() =>
+  import('@/pages/library/LibraryPage').then((m) => ({
+    default: m.LibraryPage,
+  })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -173,6 +178,14 @@ export function App() {
               <Route path="attendance" element={<AttendancePage />} />
               <Route path="exams-grading" element={<ExamsGradingPage />} />
               <Route path="report-cards" element={<ReportCardsPage />} />
+              <Route
+                path="library"
+                element={
+                  <Suspense fallback={<LoadingState label="Loading E-Library..." />}>
+                    <LibraryPage />
+                  </Suspense>
+                }
+              />
               <Route path="finance" element={<FinancePage />} />
               <Route path="notifications" element={<NotificationsPage />} />
               <Route path="portal/parent" element={<ParentPortalPage />} />

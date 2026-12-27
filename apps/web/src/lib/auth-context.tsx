@@ -16,8 +16,17 @@ interface AuthContextValue {
   activeTenantId: string | null;
   activeInstitutionId: string | null;
   api: ZameduApiClient;
-  login: (email: string, password: string, mfaCode?: string) => Promise<AuthTokensResponse>;
-  verifyMfa: (mfaChallengeToken: string, code: string) => Promise<AuthTokensResponse>;
+  login: (
+    email: string,
+    password: string,
+    mfaCode?: string,
+    institutionSlug?: string,
+  ) => Promise<AuthTokensResponse>;
+  verifyMfa: (
+    mfaChallengeToken: string,
+    code: string,
+    institutionSlug?: string,
+  ) => Promise<AuthTokensResponse>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   setActiveTenant: (tenantId: string | null, institutionId?: string | null) => void;
@@ -130,7 +139,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, res.refreshToken);
       if (res.user) {
         setUser(res.user);
-        if (res.user.isPlatformAdmin) {
+        if (res.activeTenantId) {
+          setActiveTenant(res.activeTenantId, res.activeInstitutionId ?? null);
+        } else if (res.user.isPlatformAdmin) {
           setActiveTenant(null, null);
         } else if (res.user.memberships.length > 0) {
           setActiveTenant(
@@ -144,8 +155,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const login = useCallback(
-    async (email: string, password: string, mfaCode?: string) => {
-      const res = await api.login({ email, password, mfaCode });
+    async (email: string, password: string, mfaCode?: string, institutionSlug?: string) => {
+      const res = await api.login({ email, password, mfaCode, institutionSlug });
       applyLoginResponse(res);
       return res;
     },
@@ -153,8 +164,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const verifyMfa = useCallback(
-    async (mfaChallengeToken: string, code: string) => {
-      const res = await api.verifyMfa({ mfaChallengeToken, code });
+    async (mfaChallengeToken: string, code: string, institutionSlug?: string) => {
+      const res = await api.verifyMfa({ mfaChallengeToken, code, institutionSlug });
       applyLoginResponse(res);
       return res;
     },

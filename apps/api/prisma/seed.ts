@@ -17,6 +17,7 @@ import {
   NotificationChannel,
   NotificationStatus,
   PaymentMethod,
+  PaymentPolicyMode,
   PrismaClient,
   RoleScope,
   SettlementStatus,
@@ -110,6 +111,26 @@ const PERMISSION_CATALOG = [
   { code: PERMISSIONS.STUDENTS_DOCUMENTS_VIEW, module: 'documents', name: 'View Student Documents', description: 'Access authorised private student and admission documents via signed URLs' },
   { code: PERMISSIONS.STUDENTS_MEDICAL_VIEW, module: 'students', name: 'View Medical & Welfare Records', description: 'Access sensitive medical, welfare, and safeguarding information' },
   { code: PERMISSIONS.STUDENTS_NUMBERING_CONFIGURE, module: 'registration', name: 'Configure Student Numbering', description: 'Configure institution student number format templates and sequences' },
+
+  // E-Library Permissions
+  { code: PERMISSIONS.LIBRARY_ACCESS, module: 'library', name: 'Access E-Library', description: 'Open the institution digital library workspace' },
+  { code: PERMISSIONS.LIBRARY_RESOURCE_VIEW, module: 'library', name: 'View Library Resources', description: 'Browse, search, and read authorised digital library resources' },
+  { code: PERMISSIONS.LIBRARY_RESOURCE_UPLOAD, module: 'library', name: 'Upload Library Resources', description: 'Create resource metadata and upload digital files' },
+  { code: PERMISSIONS.LIBRARY_RESOURCE_EDIT, module: 'library', name: 'Edit Library Resources', description: 'Update resource metadata, tags, and audiences' },
+  { code: PERMISSIONS.LIBRARY_RESOURCE_ARCHIVE, module: 'library', name: 'Archive Library Resources', description: 'Archive outdated or retired library resources' },
+  { code: PERMISSIONS.LIBRARY_RESOURCE_APPROVE, module: 'library', name: 'Approve Library Resources', description: 'Approve or reject submitted digital resources' },
+  { code: PERMISSIONS.LIBRARY_RESOURCE_PUBLISH, module: 'library', name: 'Publish Library Resources', description: 'Publish approved resources to authorised audiences' },
+  { code: PERMISSIONS.LIBRARY_RESOURCE_DOWNLOAD, module: 'library', name: 'Download Library Resources', description: 'Download resources where permitted by policy and licence' },
+  { code: PERMISSIONS.LIBRARY_RESOURCE_MANAGE_LICENCE, module: 'library', name: 'Manage Library Copyright & Licences', description: 'Manage licence terms, expiry, complaints, and suspensions' },
+  { code: PERMISSIONS.LIBRARY_CATEGORY_MANAGE, module: 'library', name: 'Manage Library Categories', description: 'Create and organise library categories and taxonomies' },
+  { code: PERMISSIONS.LIBRARY_COLLECTION_MANAGE, module: 'library', name: 'Manage Library Collections', description: 'Curate featured and subject collections' },
+  { code: PERMISSIONS.LIBRARY_READING_LIST_CREATE, module: 'library', name: 'Create Reading Lists', description: 'Create teacher and subject reading lists' },
+  { code: PERMISSIONS.LIBRARY_READING_LIST_ASSIGN, module: 'library', name: 'Assign Reading Lists', description: 'Assign reading lists to classes, grades, subjects, or programmes' },
+  { code: PERMISSIONS.LIBRARY_LOAN_MANAGE, module: 'library', name: 'Manage Digital Loans', description: 'Inspect, renew, and return digital borrowing records' },
+  { code: PERMISSIONS.LIBRARY_RESERVATION_MANAGE, module: 'library', name: 'Manage Library Reservations', description: 'Manage waiting queues and reservation fulfilment' },
+  { code: PERMISSIONS.LIBRARY_ANALYTICS_VIEW, module: 'library', name: 'View Library Analytics', description: 'View usage, reading engagement, and popular subject reports' },
+  { code: PERMISSIONS.LIBRARY_SETTINGS_MANAGE, module: 'library', name: 'Manage Library Settings', description: 'Configure library policies, approval workflows, and borrowing rules' },
+  { code: PERMISSIONS.LIBRARY_STORAGE_VIEW, module: 'library', name: 'View Library Storage', description: 'Inspect storage quota consumption and quarantined files' },
 ];
 
 const ALL_PERMISSION_CODES = PERMISSION_CATALOG.map((p) => p.code);
@@ -224,6 +245,24 @@ const SYSTEM_ROLES: {
       PERMISSIONS.STUDENTS_DOCUMENTS_VIEW,
       PERMISSIONS.STUDENTS_MEDICAL_VIEW,
       PERMISSIONS.STUDENTS_NUMBERING_CONFIGURE,
+      PERMISSIONS.LIBRARY_ACCESS,
+      PERMISSIONS.LIBRARY_RESOURCE_VIEW,
+      PERMISSIONS.LIBRARY_RESOURCE_UPLOAD,
+      PERMISSIONS.LIBRARY_RESOURCE_EDIT,
+      PERMISSIONS.LIBRARY_RESOURCE_ARCHIVE,
+      PERMISSIONS.LIBRARY_RESOURCE_APPROVE,
+      PERMISSIONS.LIBRARY_RESOURCE_PUBLISH,
+      PERMISSIONS.LIBRARY_RESOURCE_DOWNLOAD,
+      PERMISSIONS.LIBRARY_RESOURCE_MANAGE_LICENCE,
+      PERMISSIONS.LIBRARY_CATEGORY_MANAGE,
+      PERMISSIONS.LIBRARY_COLLECTION_MANAGE,
+      PERMISSIONS.LIBRARY_READING_LIST_CREATE,
+      PERMISSIONS.LIBRARY_READING_LIST_ASSIGN,
+      PERMISSIONS.LIBRARY_LOAN_MANAGE,
+      PERMISSIONS.LIBRARY_RESERVATION_MANAGE,
+      PERMISSIONS.LIBRARY_ANALYTICS_VIEW,
+      PERMISSIONS.LIBRARY_SETTINGS_MANAGE,
+      PERMISSIONS.LIBRARY_STORAGE_VIEW,
     ],
   },
   {
@@ -275,6 +314,24 @@ const SYSTEM_ROLES: {
       PERMISSIONS.STUDENTS_ENROLMENT_MANAGE,
       PERMISSIONS.STUDENTS_DOCUMENTS_VIEW,
       PERMISSIONS.STUDENTS_MEDICAL_VIEW,
+      PERMISSIONS.LIBRARY_ACCESS,
+      PERMISSIONS.LIBRARY_RESOURCE_VIEW,
+      PERMISSIONS.LIBRARY_RESOURCE_UPLOAD,
+      PERMISSIONS.LIBRARY_RESOURCE_EDIT,
+      PERMISSIONS.LIBRARY_RESOURCE_ARCHIVE,
+      PERMISSIONS.LIBRARY_RESOURCE_APPROVE,
+      PERMISSIONS.LIBRARY_RESOURCE_PUBLISH,
+      PERMISSIONS.LIBRARY_RESOURCE_DOWNLOAD,
+      PERMISSIONS.LIBRARY_RESOURCE_MANAGE_LICENCE,
+      PERMISSIONS.LIBRARY_CATEGORY_MANAGE,
+      PERMISSIONS.LIBRARY_COLLECTION_MANAGE,
+      PERMISSIONS.LIBRARY_READING_LIST_CREATE,
+      PERMISSIONS.LIBRARY_READING_LIST_ASSIGN,
+      PERMISSIONS.LIBRARY_LOAN_MANAGE,
+      PERMISSIONS.LIBRARY_RESERVATION_MANAGE,
+      PERMISSIONS.LIBRARY_ANALYTICS_VIEW,
+      PERMISSIONS.LIBRARY_SETTINGS_MANAGE,
+      PERMISSIONS.LIBRARY_STORAGE_VIEW,
     ],
   },
   {
@@ -299,6 +356,13 @@ const SYSTEM_ROLES: {
       PERMISSIONS.REPORT_CARDS_MANAGE,
       PERMISSIONS.PROMOTION_MANAGE,
       PERMISSIONS.AUDIT_READ,
+      PERMISSIONS.LIBRARY_ACCESS,
+      PERMISSIONS.LIBRARY_RESOURCE_VIEW,
+      PERMISSIONS.LIBRARY_RESOURCE_APPROVE,
+      PERMISSIONS.LIBRARY_RESOURCE_PUBLISH,
+      PERMISSIONS.LIBRARY_RESOURCE_DOWNLOAD,
+      PERMISSIONS.LIBRARY_ANALYTICS_VIEW,
+      PERMISSIONS.LIBRARY_STORAGE_VIEW,
     ],
   },
   {
@@ -314,6 +378,10 @@ const SYSTEM_ROLES: {
       PERMISSIONS.ACADEMICS_MANAGE,
       PERMISSIONS.ATTENDANCE_MANAGE,
       PERMISSIONS.ASSESSMENTS_MANAGE,
+      PERMISSIONS.LIBRARY_ACCESS,
+      PERMISSIONS.LIBRARY_RESOURCE_VIEW,
+      PERMISSIONS.LIBRARY_RESOURCE_DOWNLOAD,
+      PERMISSIONS.LIBRARY_ANALYTICS_VIEW,
     ],
   },
   {
@@ -408,6 +476,12 @@ const SYSTEM_ROLES: {
       PERMISSIONS.STUDENT_READ,
       PERMISSIONS.ATTENDANCE_MANAGE,
       PERMISSIONS.ASSESSMENTS_MANAGE,
+      PERMISSIONS.LIBRARY_ACCESS,
+      PERMISSIONS.LIBRARY_RESOURCE_VIEW,
+      PERMISSIONS.LIBRARY_RESOURCE_UPLOAD,
+      PERMISSIONS.LIBRARY_RESOURCE_DOWNLOAD,
+      PERMISSIONS.LIBRARY_READING_LIST_CREATE,
+      PERMISSIONS.LIBRARY_READING_LIST_ASSIGN,
     ],
   },
   {
@@ -421,6 +495,12 @@ const SYSTEM_ROLES: {
       PERMISSIONS.STUDENT_READ,
       PERMISSIONS.ATTENDANCE_MANAGE,
       PERMISSIONS.ASSESSMENTS_MANAGE,
+      PERMISSIONS.LIBRARY_ACCESS,
+      PERMISSIONS.LIBRARY_RESOURCE_VIEW,
+      PERMISSIONS.LIBRARY_RESOURCE_UPLOAD,
+      PERMISSIONS.LIBRARY_RESOURCE_DOWNLOAD,
+      PERMISSIONS.LIBRARY_READING_LIST_CREATE,
+      PERMISSIONS.LIBRARY_READING_LIST_ASSIGN,
     ],
   },
   {
@@ -434,14 +514,44 @@ const SYSTEM_ROLES: {
       PERMISSIONS.STUDENT_READ,
       PERMISSIONS.ACADEMICS_MANAGE,
       PERMISSIONS.ASSESSMENTS_MANAGE,
+      PERMISSIONS.LIBRARY_ACCESS,
+      PERMISSIONS.LIBRARY_RESOURCE_VIEW,
+      PERMISSIONS.LIBRARY_RESOURCE_UPLOAD,
+      PERMISSIONS.LIBRARY_RESOURCE_APPROVE,
+      PERMISSIONS.LIBRARY_RESOURCE_DOWNLOAD,
+      PERMISSIONS.LIBRARY_READING_LIST_CREATE,
+      PERMISSIONS.LIBRARY_READING_LIST_ASSIGN,
+      PERMISSIONS.LIBRARY_ANALYTICS_VIEW,
     ],
   },
   {
     code: SYSTEM_ROLE_CODES.LIBRARIAN,
     name: 'Librarian',
-    description: 'Library resources and student circulation access',
+    description: 'Library resources, digital catalogue, licensing, and student circulation access',
     scope: RoleScope.INSTITUTION,
-    permissions: [PERMISSIONS.INSTITUTION_READ, PERMISSIONS.STUDENT_READ],
+    permissions: [
+      PERMISSIONS.INSTITUTION_READ,
+      PERMISSIONS.CAMPUS_READ,
+      PERMISSIONS.STUDENT_READ,
+      PERMISSIONS.LIBRARY_ACCESS,
+      PERMISSIONS.LIBRARY_RESOURCE_VIEW,
+      PERMISSIONS.LIBRARY_RESOURCE_UPLOAD,
+      PERMISSIONS.LIBRARY_RESOURCE_EDIT,
+      PERMISSIONS.LIBRARY_RESOURCE_ARCHIVE,
+      PERMISSIONS.LIBRARY_RESOURCE_APPROVE,
+      PERMISSIONS.LIBRARY_RESOURCE_PUBLISH,
+      PERMISSIONS.LIBRARY_RESOURCE_DOWNLOAD,
+      PERMISSIONS.LIBRARY_RESOURCE_MANAGE_LICENCE,
+      PERMISSIONS.LIBRARY_CATEGORY_MANAGE,
+      PERMISSIONS.LIBRARY_COLLECTION_MANAGE,
+      PERMISSIONS.LIBRARY_READING_LIST_CREATE,
+      PERMISSIONS.LIBRARY_READING_LIST_ASSIGN,
+      PERMISSIONS.LIBRARY_LOAN_MANAGE,
+      PERMISSIONS.LIBRARY_RESERVATION_MANAGE,
+      PERMISSIONS.LIBRARY_ANALYTICS_VIEW,
+      PERMISSIONS.LIBRARY_SETTINGS_MANAGE,
+      PERMISSIONS.LIBRARY_STORAGE_VIEW,
+    ],
   },
   {
     code: SYSTEM_ROLE_CODES.SCHOOL_NURSE,
@@ -494,6 +604,8 @@ const SYSTEM_ROLES: {
       PERMISSIONS.ADMISSIONS_APPLICATION_VIEW,
       PERMISSIONS.STUDENTS_REGISTRATION_VIEW,
       PERMISSIONS.STUDENTS_DOCUMENTS_VIEW,
+      PERMISSIONS.LIBRARY_ACCESS,
+      PERMISSIONS.LIBRARY_RESOURCE_VIEW,
     ],
   },
   {
@@ -507,6 +619,8 @@ const SYSTEM_ROLES: {
       PERMISSIONS.ADMISSIONS_APPLICATION_VIEW,
       PERMISSIONS.STUDENTS_REGISTRATION_VIEW,
       PERMISSIONS.STUDENTS_DOCUMENTS_VIEW,
+      PERMISSIONS.LIBRARY_ACCESS,
+      PERMISSIONS.LIBRARY_RESOURCE_VIEW,
     ],
   },
   {
@@ -520,6 +634,9 @@ const SYSTEM_ROLES: {
       PERMISSIONS.STUDENTS_REGISTRATION_VIEW,
       PERMISSIONS.STUDENTS_ENROLMENT_CREATE,
       PERMISSIONS.STUDENTS_DOCUMENTS_VIEW,
+      PERMISSIONS.LIBRARY_ACCESS,
+      PERMISSIONS.LIBRARY_RESOURCE_VIEW,
+      PERMISSIONS.LIBRARY_RESOURCE_DOWNLOAD,
     ],
   },
 ];
@@ -2896,6 +3013,867 @@ async function seedLubonoCollegeDemo(prisma: PrismaClient) {
   console.log('[Seed] Lubono College of Business and Education demo tenant ready.');
 }
 
+async function seedPinnacleCollegeDemo(prisma: PrismaClient) {
+  const hash = (pw: string) =>
+    argon2.hash(pw, {
+      type: argon2.argon2id,
+      memoryCost: 65536,
+      timeCost: 3,
+      parallelism: 4,
+    });
+
+  const ownerRole = await prisma.role.findFirstOrThrow({
+    where: { tenantId: null, code: SYSTEM_ROLE_CODES.INSTITUTION_OWNER },
+  });
+  const studentRole = await prisma.role.findFirstOrThrow({
+    where: { tenantId: null, code: SYSTEM_ROLE_CODES.STUDENT },
+  });
+  const standardPlan = await prisma.plan.findUniqueOrThrow({ where: { code: 'STANDARD' } });
+
+  // Tenant: Pinnacle College of Business and Technology
+  const pinnacleTenant = await prisma.tenant.upsert({
+    where: { slug: 'pinnacle-college-business-technology' },
+    update: {},
+    create: {
+      name: 'Pinnacle College of Business and Technology',
+      slug: 'pinnacle-college-business-technology',
+      status: TenantStatus.ACTIVE,
+      countryCode: 'ZM',
+      defaultCurrency: 'ZMW',
+      defaultTimezone: 'Africa/Lusaka',
+      billingEmail: 'pinnaclecollegebat@gmail.com',
+      phone: '+260777971685',
+    },
+  });
+
+  const existingSub = await prisma.subscription.findFirst({
+    where: { tenantId: pinnacleTenant.id },
+  });
+  if (!existingSub) {
+    await prisma.subscription.create({
+      data: {
+        tenantId: pinnacleTenant.id,
+        planId: standardPlan.id,
+        status: SubscriptionStatus.ACTIVE,
+      },
+    });
+  }
+
+  const pinnacleInstitution = await prisma.institution.upsert({
+    where: { tenantId_code: { tenantId: pinnacleTenant.id, code: 'PCBT' } },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      name: 'Pinnacle College of Business and Technology',
+      code: 'PCBT',
+      slug: 'pinnacle-college-business-technology',
+      type: InstitutionType.COLLEGE,
+      ownership: InstitutionOwnership.PRIVATE,
+      email: 'pinnaclecollegebat@gmail.com',
+      phone: '+260777971685',
+      address: 'Plot No. 1410, Chachacha Road',
+      city: 'Luanshya',
+      province: 'Copperbelt',
+      countryCode: 'ZM',
+      timezone: 'Africa/Lusaka',
+      currency: 'ZMW',
+      academicCalendarType: AcademicCalendarType.TERMS,
+      primaryColor: '#24130A',
+      secondaryColor: '#B25016',
+      motto: 'Excellence • Integrity • Innovation',
+      settings: {
+        mission:
+          'To provide accessible, innovative, high-quality education in Business and Technology, equipping students with practical skills, critical thinking and ethical principles to excel in Zambia and the global market. We are committed to offering flexible learning pathways — including Online Courses, Professional Short Programs and Abridged Degrees — to meet diverse learner needs and promote lifelong learning.',
+        vision:
+          'To be a premier center of excellence and innovation in Business and Technology education in Zambia, renowned for our industry-relevant programs, flexible learning options, exceptional student outcomes and profound community impact.',
+        coreValues: [
+          {
+            name: 'Excellence',
+            description:
+              'A relentless commitment to the highest standards in teaching, research and institutional operations.',
+          },
+          {
+            name: 'Integrity',
+            description:
+              'Upholding transparency, honesty and ethical conduct as the bedrock of our community.',
+          },
+          {
+            name: 'Innovation',
+            description:
+              'Fostering a culture of creativity, embracing emerging technologies and pioneering modern teaching methods.',
+          },
+          {
+            name: 'Student-Centricity',
+            description:
+              'Placing the holistic development, well-being and success of our students at the core of every decision.',
+          },
+          {
+            name: 'Accessibility',
+            description:
+              'Championing inclusive and affordable education through flexible multi-platform learning options.',
+          },
+          {
+            name: 'Community Engagement',
+            description:
+              'Actively partnering with local industries, alumni and civic organizations to create shared value and drive regional development.',
+          },
+        ],
+        departments: [
+          'Department of Business & Leadership',
+          'Department of Education & Agriculture',
+          'Department of Technology & Engineering',
+        ],
+        learningPathways: ['Online Courses', 'Professional Short Programs', 'Abridged Degrees'],
+        contacts: {
+          cell: '0777971685',
+          whatsapp: '0777971685',
+          email: 'PINNACLECOLLEGEBAT@gmail.com',
+          address: 'Plot No. 1410, Chachacha Road, Luanshya, Zambia',
+        },
+        admissions: {
+          entryRequirement: 'Grade 12 certificate with credits or better in 5 "O" levels.',
+          feePolicy: {
+            firstTimeEnrollmentPercent: 100,
+            furtherTermsPercent: 90,
+            summary:
+              '100% payment for first-time enrolment; 90% payment to qualify to attend classes for further terms.',
+          },
+          reportingDeadline: 'Students must report within two weeks of registration commencement.',
+        },
+      },
+      onboardingCompletedAt: new Date(),
+    },
+  });
+
+  const pinnacleCampus = await prisma.campus.upsert({
+    where: {
+      tenantId_institutionId_code: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        code: 'MAIN-PCBT',
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      name: 'Chachacha Road Main Campus',
+      code: 'MAIN-PCBT',
+      isPrimary: true,
+      address: 'Plot No. 1410, Chachacha Road',
+      city: 'Luanshya',
+      province: 'Copperbelt',
+      phone: '+260777971685',
+      email: 'pinnaclecollegebat@gmail.com',
+    },
+  });
+
+  // Test Account 1: Institution Owner / Admin
+  const pinnacleOwner = await prisma.user.upsert({
+    where: { email: 'pinnaclecollegebat@gmail.com' },
+    update: {},
+    create: {
+      email: 'pinnaclecollegebat@gmail.com',
+      passwordHash: await hash('Pinnacle#2026!'),
+      firstName: 'Pinnacle',
+      lastName: 'Administrator',
+      phone: '+260777971685',
+      isActive: true,
+      emailVerifiedAt: new Date(),
+    },
+  });
+
+  const existingOwnerMem = await prisma.membership.findFirst({
+    where: {
+      userId: pinnacleOwner.id,
+      tenantId: pinnacleTenant.id,
+      institutionId: null,
+    },
+  });
+  if (!existingOwnerMem) {
+    const m = await prisma.membership.create({
+      data: {
+        userId: pinnacleOwner.id,
+        tenantId: pinnacleTenant.id,
+        institutionId: null,
+        status: MembershipStatus.ACTIVE,
+      },
+    });
+    await prisma.membershipRole.create({
+      data: { tenantId: pinnacleTenant.id, membershipId: m.id, roleId: ownerRole.id },
+    });
+  }
+
+  // Academic Year & Term
+  const ay2027 = await prisma.academicYear.upsert({
+    where: {
+      tenantId_institutionId_code: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        code: 'AY-2027',
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      name: '2027 Academic Year',
+      code: 'AY-2027',
+      startDate: new Date('2027-01-11'),
+      endDate: new Date('2027-12-03'),
+      isCurrent: true,
+      status: AcademicYearStatus.ACTIVE,
+    },
+  });
+
+  const term1 = await prisma.term.upsert({
+    where: {
+      tenantId_academicYearId_code: {
+        tenantId: pinnacleTenant.id,
+        academicYearId: ay2027.id,
+        code: 'T1-2027',
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      academicYearId: ay2027.id,
+      name: 'Term 1 (2027 Intake)',
+      code: 'T1-2027',
+      sequence: 1,
+      startDate: new Date('2027-01-11'),
+      endDate: new Date('2027-04-09'),
+      isCurrent: true,
+    },
+  });
+
+  // Education Levels
+  const levelDiploma = await prisma.educationLevel.upsert({
+    where: {
+      tenantId_institutionId_code: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        code: 'DIPLOMA',
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      name: 'Diploma',
+      code: 'DIPLOMA',
+      description: 'Entry requirement: Grade 12 certificate with credits or better in 5 "O" levels.',
+      sequence: 1,
+    },
+  });
+
+  await prisma.educationLevel.upsert({
+    where: {
+      tenantId_institutionId_code: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        code: 'SHORT-PROG',
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      name: 'Professional Short Program',
+      code: 'SHORT-PROG',
+      description: 'Flexible practical short courses and online skills pathways.',
+      sequence: 2,
+    },
+  });
+
+  await prisma.educationLevel.upsert({
+    where: {
+      tenantId_institutionId_code: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        code: 'ABRIDGED-DEG',
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      name: 'Abridged Degree',
+      code: 'ABRIDGED-DEG',
+      description: 'Accelerated degree pathway for eligible learners.',
+      sequence: 3,
+    },
+  });
+
+  // Programmes across the 3 Departments & Flexible Pathways
+  const programsData = [
+    { code: 'DIP-BUS', name: 'Diploma in Business & Leadership', awardLevel: 'Diploma', durationYears: 3 },
+    { code: 'DIP-EDU', name: 'Diploma in Education & Agriculture', awardLevel: 'Diploma', durationYears: 3 },
+    { code: 'DIP-TECH', name: 'Diploma in Technology & Engineering', awardLevel: 'Diploma', durationYears: 3 },
+    { code: 'SHORT-IT', name: 'Professional Short Program in Information Technology', awardLevel: 'Short Program', durationYears: 1 },
+    { code: 'DEG-BUS', name: 'Abridged Degree in Business Administration', awardLevel: 'Abridged Degree', durationYears: 2 },
+  ];
+  for (const prog of programsData) {
+    await prisma.program.upsert({
+      where: {
+        tenantId_institutionId_code: {
+          tenantId: pinnacleTenant.id,
+          institutionId: pinnacleInstitution.id,
+          code: prog.code,
+        },
+      },
+      update: {},
+      create: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        ...prog,
+      },
+    });
+  }
+
+  // Registration Configuration (100% first-time enrolment fee policy & PCBT-YEAR-SEQ format)
+  await prisma.registrationConfiguration.upsert({
+    where: {
+      tenantId_institutionId_educationLevelCode_versionNumber: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        educationLevelCode: 'TERTIARY',
+        versionNumber: 1,
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      educationLevelCode: 'TERTIARY',
+      name: 'PCBT Tertiary Registration Policy v1',
+      versionNumber: 1,
+      paymentPolicy: PaymentPolicyMode.FULL_REQUIRED,
+      minimumDepositPercent: '100.00',
+      allowPartialPayment: false,
+      allowFeeOverride: true,
+      studentNumberFormat: '{INST}-{YEAR}-{SEQ:4}',
+      studentNumberPadding: 4,
+      registrationDeadline: new Date('2027-01-25'),
+      requireReturningDocRecheck: false,
+      isPublished: true,
+      publishedAt: new Date(),
+    },
+  });
+
+  // Grade Level, Class, Subjects & Timetable
+  const dipY1Grade = await prisma.gradeLevel.upsert({
+    where: {
+      tenantId_institutionId_code: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        code: 'DIP-Y1',
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      educationLevelId: levelDiploma.id,
+      name: 'Diploma Year 1',
+      code: 'DIP-Y1',
+      sequence: 1,
+    },
+  });
+
+  const dipBusClass = await prisma.classGroup.upsert({
+    where: {
+      tenantId_academicYearId_campusId_code: {
+        tenantId: pinnacleTenant.id,
+        academicYearId: ay2027.id,
+        campusId: pinnacleCampus.id,
+        code: 'PCBT-DBL-Y1',
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      campusId: pinnacleCampus.id,
+      academicYearId: ay2027.id,
+      gradeLevelId: dipY1Grade.id,
+      name: 'Business & Leadership Year 1',
+      code: 'PCBT-DBL-Y1',
+      capacity: 45,
+    },
+  });
+
+  const subjMgmt = await prisma.subject.upsert({
+    where: {
+      tenantId_institutionId_code: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        code: 'BUS-101',
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      name: 'Principles of Management & Leadership',
+      code: 'BUS-101',
+      isCore: true,
+    },
+  });
+
+  const subjIct = await prisma.subject.upsert({
+    where: {
+      tenantId_institutionId_code: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        code: 'ICT-101',
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      name: 'Computing & Digital Systems',
+      code: 'ICT-101',
+      isCore: true,
+    },
+  });
+
+  const lecturer = await prisma.staffProfile.upsert({
+    where: {
+      tenantId_institutionId_employeeNumber: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        employeeNumber: 'PCBT-STF-001',
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      campusId: pinnacleCampus.id,
+      employeeNumber: 'PCBT-STF-001',
+      firstName: 'Mutale',
+      lastName: 'Mwansa',
+      email: 'm.mwansa@pinnaclecollege.edu.zm',
+      phone: '+260777971685',
+      staffType: StaffType.LECTURER,
+      department: 'Department of Business & Leadership',
+      specialization: 'Management & Digital Systems',
+    },
+  });
+
+  const csMgmt =
+    (await prisma.classSubject.findFirst({
+      where: {
+        tenantId: pinnacleTenant.id,
+        classGroupId: dipBusClass.id,
+        streamId: null,
+        subjectId: subjMgmt.id,
+      },
+    })) ??
+    (await prisma.classSubject.create({
+      data: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        academicYearId: ay2027.id,
+        classGroupId: dipBusClass.id,
+        subjectId: subjMgmt.id,
+        teacherId: lecturer.id,
+        periodsPerWeek: 4,
+      },
+    }));
+
+  const csIct =
+    (await prisma.classSubject.findFirst({
+      where: {
+        tenantId: pinnacleTenant.id,
+        classGroupId: dipBusClass.id,
+        streamId: null,
+        subjectId: subjIct.id,
+      },
+    })) ??
+    (await prisma.classSubject.create({
+      data: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        academicYearId: ay2027.id,
+        classGroupId: dipBusClass.id,
+        subjectId: subjIct.id,
+        teacherId: lecturer.id,
+        periodsPerWeek: 4,
+      },
+    }));
+
+  if (
+    (await prisma.timetableSlot.count({
+      where: { tenantId: pinnacleTenant.id, classSubjectId: csMgmt.id },
+    })) === 0
+  ) {
+    await prisma.timetableSlot.createMany({
+      data: [
+        {
+          tenantId: pinnacleTenant.id,
+          classSubjectId: csMgmt.id,
+          dayOfWeek: DayOfWeek.MONDAY,
+          startTime: '08:30',
+          endTime: '10:00',
+          room: 'Room 101',
+        },
+        {
+          tenantId: pinnacleTenant.id,
+          classSubjectId: csIct.id,
+          dayOfWeek: DayOfWeek.WEDNESDAY,
+          startTime: '10:30',
+          endTime: '12:00',
+          room: 'Computer Lab',
+        },
+        {
+          tenantId: pinnacleTenant.id,
+          classSubjectId: csMgmt.id,
+          dayOfWeek: DayOfWeek.FRIDAY,
+          startTime: '14:00',
+          endTime: '15:30',
+          room: 'Room 101',
+        },
+      ],
+    });
+  }
+
+  // Admissions & Policy Announcement
+  if (
+    (await prisma.announcement.count({
+      where: { tenantId: pinnacleTenant.id, institutionId: pinnacleInstitution.id },
+    })) === 0
+  ) {
+    await prisma.announcement.create({
+      data: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        audience: AnnouncementAudience.ALL,
+        title: 'Admissions Requirements, Fee Policy & Reporting Deadline',
+        body: [
+          'Welcome to Pinnacle College of Business and Technology — Plot No. 1410, Chachacha Road, Luanshya, Zambia.',
+          '',
+          'Admissions Requirements:',
+          '• Grade 12 certificate with credits or better in 5 "O" levels.',
+          '',
+          'School Fees Policy:',
+          '• First-time enrolment: 100% fee payment required.',
+          '• Further terms: 90% fee payment required to qualify to attend classes.',
+          '',
+          'Admissions Deadline:',
+          '• Students must report within two weeks of registration commencement.',
+          '',
+          'Contact: Cell 0777 971 685 | Email: PINNACLECOLLEGEBAT@gmail.com',
+        ].join('\n'),
+        publishedByUserId: pinnacleOwner.id,
+        isPinned: true,
+      },
+    });
+  }
+
+  // Test Account 2: Student Portal Demo Account
+  const pinnacleStudentUser = await prisma.user.upsert({
+    where: { email: 'chileshe.phiri@student.pinnaclecollege.edu.zm' },
+    update: {},
+    create: {
+      email: 'chileshe.phiri@student.pinnaclecollege.edu.zm',
+      passwordHash: await hash('StudentPCBT#2026!'),
+      firstName: 'Chileshe',
+      lastName: 'Phiri',
+      phone: '+260977001410',
+      isActive: true,
+      emailVerifiedAt: new Date(),
+    },
+  });
+
+  const existingStudentMem = await prisma.membership.findFirst({
+    where: {
+      userId: pinnacleStudentUser.id,
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+    },
+  });
+  if (!existingStudentMem) {
+    const sm = await prisma.membership.create({
+      data: {
+        userId: pinnacleStudentUser.id,
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        status: MembershipStatus.ACTIVE,
+      },
+    });
+    await prisma.membershipRole.create({
+      data: { tenantId: pinnacleTenant.id, membershipId: sm.id, roleId: studentRole.id },
+    });
+  }
+
+  const pinnacleStudent = await prisma.student.upsert({
+    where: {
+      tenantId_institutionId_admissionNumber: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        admissionNumber: 'PCBT-2027-0001',
+      },
+    },
+    update: { userId: pinnacleStudentUser.id },
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      campusId: pinnacleCampus.id,
+      userId: pinnacleStudentUser.id,
+      admissionNumber: 'PCBT-2027-0001',
+      firstName: 'Chileshe',
+      lastName: 'Phiri',
+      gender: Gender.FEMALE,
+      dateOfBirth: new Date('2004-09-12'),
+      email: 'chileshe.phiri@student.pinnaclecollege.edu.zm',
+      phone: '+260977001410',
+      address: 'Luanshya, Copperbelt Province',
+      status: StudentStatus.ACTIVE,
+    },
+  });
+
+  // Sync student number sequence so next generated ID starts at PCBT-2027-0002
+  await prisma.studentNumberSequence.upsert({
+    where: {
+      tenantId_institutionId_scopeKey: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        scopeKey: 'PCBT-2027',
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      scopeKey: 'PCBT-2027',
+      lastValue: 1,
+    },
+  });
+
+  const existingEnroll = await prisma.enrollment.findFirst({
+    where: {
+      tenantId: pinnacleTenant.id,
+      studentId: pinnacleStudent.id,
+      academicYearId: ay2027.id,
+      termId: null,
+    },
+  });
+  if (!existingEnroll) {
+    await prisma.enrollment.create({
+      data: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        campusId: pinnacleCampus.id,
+        studentId: pinnacleStudent.id,
+        academicYearId: ay2027.id,
+        gradeLevelId: dipY1Grade.id,
+        classGroupId: dipBusClass.id,
+        status: EnrollmentStatus.ACTIVE,
+      },
+    });
+  }
+
+  // Attendance, Grading Scale, Published Assessment, Report Card & Welcome Notification
+  if (
+    (await prisma.attendanceSession.count({
+      where: { tenantId: pinnacleTenant.id, classGroupId: dipBusClass.id },
+    })) === 0
+  ) {
+    const sess1 = await prisma.attendanceSession.create({
+      data: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        campusId: pinnacleCampus.id,
+        academicYearId: ay2027.id,
+        termId: term1.id,
+        classGroupId: dipBusClass.id,
+        subjectId: subjMgmt.id,
+        sessionDate: new Date('2027-01-18'),
+        sessionType: AttendanceSessionType.LECTURE,
+        status: 'SUBMITTED',
+      },
+    });
+    const sess2 = await prisma.attendanceSession.create({
+      data: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        campusId: pinnacleCampus.id,
+        academicYearId: ay2027.id,
+        termId: term1.id,
+        classGroupId: dipBusClass.id,
+        subjectId: subjIct.id,
+        sessionDate: new Date('2027-01-20'),
+        sessionType: AttendanceSessionType.PRACTICAL,
+        status: 'SUBMITTED',
+      },
+    });
+    await prisma.attendanceRecord.createMany({
+      data: [
+        { tenantId: pinnacleTenant.id, sessionId: sess1.id, studentId: pinnacleStudent.id, status: AttendanceStatus.PRESENT },
+        { tenantId: pinnacleTenant.id, sessionId: sess2.id, studentId: pinnacleStudent.id, status: AttendanceStatus.PRESENT },
+      ],
+    });
+  }
+
+  const pcbtScale = await prisma.gradingScale.upsert({
+    where: {
+      tenantId_institutionId_code: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        code: 'PCBT-100',
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      name: 'PCBT College Grading Scale',
+      code: 'PCBT-100',
+      description: 'Percentage grading scale for Diploma, Short Program & Abridged Degree courses.',
+      isDefault: true,
+    },
+  });
+
+  if (
+    (await prisma.gradeBand.count({
+      where: { tenantId: pinnacleTenant.id, gradingScaleId: pcbtScale.id },
+    })) === 0
+  ) {
+    await prisma.gradeBand.createMany({
+      data: [
+        { tenantId: pinnacleTenant.id, gradingScaleId: pcbtScale.id, grade: 'A', minScore: '80.00', maxScore: '100.00', gradePoint: '4.00', remark: 'Distinction', isPassing: true },
+        { tenantId: pinnacleTenant.id, gradingScaleId: pcbtScale.id, grade: 'B', minScore: '65.00', maxScore: '79.99', gradePoint: '3.00', remark: 'Merit', isPassing: true },
+        { tenantId: pinnacleTenant.id, gradingScaleId: pcbtScale.id, grade: 'C', minScore: '50.00', maxScore: '64.99', gradePoint: '2.00', remark: 'Credit', isPassing: true },
+        { tenantId: pinnacleTenant.id, gradingScaleId: pcbtScale.id, grade: 'F', minScore: '0.00', maxScore: '49.99', gradePoint: '0.00', remark: 'Refer', isPassing: false },
+      ],
+    });
+  }
+
+  const existingAsmt = await prisma.assessment.findFirst({
+    where: { tenantId: pinnacleTenant.id, classGroupId: dipBusClass.id, subjectId: subjIct.id },
+  });
+  if (!existingAsmt) {
+    const bands = await prisma.gradeBand.findMany({ where: { gradingScaleId: pcbtScale.id } });
+    const asmt = await prisma.assessment.create({
+      data: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        academicYearId: ay2027.id,
+        termId: term1.id,
+        classGroupId: dipBusClass.id,
+        subjectId: subjIct.id,
+        gradingScaleId: pcbtScale.id,
+        name: 'Term 1 Computing & Digital Systems Practical',
+        status: AssessmentStatus.PUBLISHED,
+        gradingScaleSnapshot: { scaleName: pcbtScale.name, bands },
+        publishedAt: new Date(),
+      },
+    });
+    const compCa = await prisma.assessmentComponent.create({
+      data: {
+        tenantId: pinnacleTenant.id,
+        assessmentId: asmt.id,
+        name: 'Lab Practical',
+        category: 'CA',
+        maxScore: '40.00',
+        weight: '40.00',
+        sequence: 1,
+      },
+    });
+    const compExam = await prisma.assessmentComponent.create({
+      data: {
+        tenantId: pinnacleTenant.id,
+        assessmentId: asmt.id,
+        name: 'Theory Test',
+        category: 'EXAM',
+        maxScore: '60.00',
+        weight: '60.00',
+        sequence: 2,
+      },
+    });
+    await prisma.assessmentResult.create({
+      data: {
+        tenantId: pinnacleTenant.id,
+        assessmentId: asmt.id,
+        studentId: pinnacleStudent.id,
+        componentScores: { [compCa.id]: 35, [compExam.id]: 49 },
+        weightedTotal: '84.00',
+        percentage: '84.00',
+        grade: 'A',
+        gradePoint: '4.00',
+        remark: 'Distinction',
+        teacherComment: 'Strong practical fluency in the computer laboratory.',
+      },
+    });
+  }
+
+  await prisma.reportCard.upsert({
+    where: {
+      tenantId_studentId_academicYearId_termId: {
+        tenantId: pinnacleTenant.id,
+        studentId: pinnacleStudent.id,
+        academicYearId: ay2027.id,
+        termId: term1.id,
+      },
+    },
+    update: {},
+    create: {
+      tenantId: pinnacleTenant.id,
+      institutionId: pinnacleInstitution.id,
+      studentId: pinnacleStudent.id,
+      academicYearId: ay2027.id,
+      termId: term1.id,
+      classGroupId: dipBusClass.id,
+      overallAverage: '84.00',
+      overallGrade: 'A',
+      classRank: 1,
+      totalStudents: 1,
+      attendancePresent: 2,
+      attendanceTotal: 2,
+      classTeacherComment: 'Consistent performance in both lectures and lab practicals.',
+      headteacherComment: 'Exemplary start at Pinnacle College.',
+      subjectsSnapshot: [
+        {
+          subjectCode: 'ICT-101',
+          subjectName: 'Computing & Digital Systems',
+          percentage: 84,
+          grade: 'A',
+          remark: 'Distinction',
+          teacherComment: 'Strong practical fluency in the computer laboratory.',
+        },
+      ],
+      publishedAt: new Date(),
+    },
+  });
+
+  if (
+    (await prisma.notification.count({
+      where: { tenantId: pinnacleTenant.id, recipientUserId: pinnacleStudentUser.id },
+    })) === 0
+  ) {
+    await prisma.notification.create({
+      data: {
+        tenantId: pinnacleTenant.id,
+        institutionId: pinnacleInstitution.id,
+        recipientUserId: pinnacleStudentUser.id,
+        channel: NotificationChannel.IN_APP,
+        status: NotificationStatus.SENT,
+        title: 'Welcome to Pinnacle College of Business and Technology',
+        body: 'Your Student Portal is active for Diploma in Business & Leadership (Year 1). Check your timetable, results, and announcements.',
+        category: 'GENERAL',
+        linkUrl: '/portal/student',
+        providerName: 'ZAMEDU In-App Inbox',
+      },
+    });
+  }
+
+  console.log('[Seed] Pinnacle College of Business and Technology demo tenant ready.');
+}
+
 async function main() {
   const prisma = new PrismaClient();
   try {
@@ -2903,6 +3881,7 @@ async function main() {
     await seedDevelopmentDemoData(prisma);
     if (process.env.ZAMEDU_ALLOW_DEMO_SEED === 'true' && process.env.NODE_ENV !== 'production') {
       await seedLubonoCollegeDemo(prisma);
+      await seedPinnacleCollegeDemo(prisma);
     }
   } finally {
     await prisma.$disconnect();

@@ -1,4 +1,4 @@
-import { IsEmail, IsOptional, IsString, IsUUID, Length, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, IsUUID, Length, MaxLength, MinLength } from 'class-validator';
 
 export class LoginDto {
   @IsEmail()
@@ -12,6 +12,11 @@ export class LoginDto {
   @IsString()
   @Length(6, 6)
   mfaCode?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  institutionSlug?: string;
 }
 
 export class RefreshTokenDto {
@@ -33,6 +38,11 @@ export class VerifyMfaDto {
   @IsString()
   @Length(6, 6)
   code!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  institutionSlug?: string;
 }
 
 export class EnableMfaDto {

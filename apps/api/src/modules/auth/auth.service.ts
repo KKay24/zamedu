@@ -109,11 +109,27 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
+    const requestedInstitutionSlug = dto.institutionSlug?.trim().toLowerCase() || undefined;
+    let scopedContext: { tenantId: string; institutionId: string } | undefined;
+    if (requestedInstitutionSlug) {
+      scopedContext = await this.resolveAndValidateInstitutionAccess(
+        user.id,
+        user.email,
+        requestedInstitutionSlug,
+        meta,
+      );
+    }
+
     // Check MFA if enabled
     if (user.mfaEnabled && user.mfaSecretEncrypted) {
       if (!dto.mfaCode) {
         const mfaChallengeToken = await this.jwtService.signAsync(
-          { sub: user.id, email: user.email, typ: 'mfa_challenge' },
+          {
+            sub: user.id,
+            email: user.email,
+            typ: 'mfa_challenge',
+            ...(requestedInstitutionSlug ? { institutionSlug: requestedInstitutionSlug } : {}),
+          },
           {
             secret: process.env.JWT_ACCESS_SECRET,
             expiresIn: '5m',
@@ -135,11 +151,11 @@ export class AuthService {
       }
     }
 
-    return this.issueSession(user.id, meta);
+    return this.issueSession(user.id, meta, scopedContext);
   }
 
   async verifyMfaChallenge(dto: VerifyMfaDto, meta: RequestMeta) {
-    let payload: { sub: string; email: string; typ?: string };
+    let payload: { sub: string; email: string; typ?: string; institutionSlug?: string };
     try {
       payload = await this.jwtService.verifyAsync(dto.mfaChallengeToken, {
         secret: process.env.JWT_ACCESS_SECRET,
@@ -164,7 +180,21 @@ export class AuthService {
       throw new UnauthorizedException('Invalid MFA verification code');
     }
 
-    return this.issueSession(user.id, meta);
+    const requestedInstitutionSlug =
+      payload.institutionSlug?.trim().toLowerCase() ||
+      dto.institutionSlug?.trim().toLowerCase() ||
+      undefined;
+    let scopedContext: { tenantId: string; institutionId: string } | undefined;
+    if (requestedInstitutionSlug) {
+      scopedContext = await this.resolveAndValidateInstitutionAccess(
+        user.id,
+        user.email,
+        requestedInstitutionSlug,
+        meta,
+      );
+    }
+
+    return this.issueSession(user.id, meta, scopedContext);
   }
 
   async refreshTokens(rawRefreshToken: string, meta: RequestMeta) {
@@ -647,6 +677,7 @@ export class AuthService {
           tenantSlug: m.tenant.slug,
           institutionId: m.institutionId,
           institutionName: m.institution?.name ?? null,
+          institutionSlug: m.institution?.slug ?? null,
           institutionType: m.institution?.type ?? null,
           status: m.status,
           roles: m.membershipRoles.map((mr) => ({
@@ -667,7 +698,85 @@ export class AuthService {
     });
   }
 
-  private async issueSession(userId: string, meta: RequestMeta) {
+  private async resolveAndValidateInstitutionAccess(
+    userId: string,
+    userEmail: string,
+    institutionSlug: string,
+    meta: RequestMeta,
+  ): Promise<{ tenantId: string; institutionId: string }> {
+    const check = await this.prisma.withPlatformContext(async (tx) => {
+      const institution = await tx.institution.findFirst({
+        where: { slug: institutionSlug, isActive: true },
+        select: {
+          id: true,
+          tenantId: true,
+          name: true,
+          slug: true,
+          tenant: { select: { status: true } },
+        },
+      });
+
+      if (!institution || institution.tenant.status !== 'ACTIVE') {
+        return { allowed: false as const, reason: 'INSTITUTION_NOT_FOUND' as const };
+      }
+
+      const membership = await tx.membership.findFirst({
+        where: {
+          userId,
+          tenantId: institution.tenantId,
+          status: MembershipStatus.ACTIVE,
+          OR: [{ institutionId: institution.id }, { institutionId: null }],
+        },
+        select: { id: true },
+      });
+
+      if (!membership) {
+        await this.auditLogs.record(
+          {
+            tenantId: institution.tenantId,
+            institutionId: institution.id,
+            actorUserId: userId,
+            actorEmail: userEmail,
+            action: 'AUTH.CROSS_INSTITUTION_LOGIN_DENIED',
+            resourceType: 'Institution',
+            resourceId: institution.id,
+            ipAddress: meta.ipAddress,
+            userAgent: meta.userAgent,
+            metadata: { requestedInstitutionSlug: institutionSlug },
+          },
+          tx,
+        );
+        return {
+          allowed: false as const,
+          reason: 'NO_MEMBERSHIP' as const,
+          institutionName: institution.name,
+        };
+      }
+
+      return {
+        allowed: true as const,
+        tenantId: institution.tenantId,
+        institutionId: institution.id,
+      };
+    });
+
+    if (!check.allowed) {
+      if (check.reason === 'INSTITUTION_NOT_FOUND') {
+        throw new ForbiddenException('This institution login portal is not available.');
+      }
+      throw new ForbiddenException(
+        `Access denied: your account does not belong to ${check.institutionName}. You can only sign in to the SMS portal for your own institution.`,
+      );
+    }
+
+    return { tenantId: check.tenantId, institutionId: check.institutionId };
+  }
+
+  private async issueSession(
+    userId: string,
+    meta: RequestMeta,
+    scopedContext?: { tenantId: string; institutionId: string },
+  ) {
     const rawRefreshToken = generateOpaqueToken(48);
     const tokenHash = sha256Hex(rawRefreshToken);
     const familyId = randomUUID();
@@ -698,6 +807,8 @@ export class AuthService {
 
       await this.auditLogs.record(
         {
+          tenantId: scopedContext?.tenantId ?? null,
+          institutionId: scopedContext?.institutionId ?? null,
           actorUserId: updatedUser.id,
           actorEmail: updatedUser.email,
           action: 'AUTH.LOGIN_SUCCESS',
@@ -705,6 +816,9 @@ export class AuthService {
           resourceId: updatedUser.id,
           ipAddress: meta.ipAddress,
           userAgent: meta.userAgent,
+          metadata: scopedContext
+            ? { scopedInstitutionId: scopedContext.institutionId }
+            : undefined,
         },
         tx,
       );
@@ -726,6 +840,12 @@ export class AuthService {
       accessToken,
       refreshToken: rawRefreshToken,
       expiresIn,
+      ...(scopedContext
+        ? {
+            activeTenantId: scopedContext.tenantId,
+            activeInstitutionId: scopedContext.institutionId,
+          }
+        : {}),
       user: profile,
     };
   }
