@@ -11,12 +11,15 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  PERMISSIONS,
   RegistrationStatus,
   RegistrationType,
+  SYSTEM_ROLE_CODES,
   type StudentRegistrationDto,
 } from '@zamedu/types';
 import { formatDateTime } from '@zamedu/utils';
 import { useAuth } from '@/lib/auth-context';
+import { buildUserAccessProfile } from '@/lib/navigation-access';
 import { getLearnerTerminology } from '@/lib/institution-terminology';
 import {
   Alert,
@@ -31,8 +34,53 @@ import {
 } from '@/components/ui/primitives';
 
 export function RegistrationsPage() {
-  const { api } = useAuth();
+  const { api, user, activeTenantId, activeInstitutionId } = useAuth();
   const queryClient = useQueryClient();
+  const access = buildUserAccessProfile(user, activeTenantId, activeInstitutionId);
+
+  const canInitiateReturning = access.hasAnyPermission(
+    PERMISSIONS.STUDENTS_REGISTRATION_CREATE,
+    PERMISSIONS.ADMISSIONS_MANAGE,
+  );
+  const canAssessFees = access.hasAnyPermission(
+    PERMISSIONS.FINANCE_WRITE,
+    PERMISSIONS.FINANCE_READ,
+    PERMISSIONS.STUDENTS_REGISTRATION_APPROVE,
+    PERMISSIONS.ADMISSIONS_MANAGE,
+  );
+  const canOverrideFees = access.hasAnyPermission(
+    PERMISSIONS.FINANCE_REFUND_APPROVE,
+    PERMISSIONS.STUDENTS_REGISTRATION_APPROVE,
+    PERMISSIONS.ADMISSIONS_MANAGE,
+  );
+  const canVerifyReg = access.hasAnyPermission(
+    PERMISSIONS.STUDENTS_REGISTRATION_VERIFY,
+    PERMISSIONS.STUDENTS_REGISTRATION_CREATE,
+    PERMISSIONS.ADMISSIONS_MANAGE,
+  );
+  const canApproveReg = access.hasAnyPermission(
+    PERMISSIONS.STUDENTS_REGISTRATION_APPROVE,
+    PERMISSIONS.ADMISSIONS_MANAGE,
+  );
+  const canCancelReg = access.hasAnyPermission(
+    PERMISSIONS.STUDENTS_REGISTRATION_CANCEL,
+    PERMISSIONS.ADMISSIONS_MANAGE,
+  );
+  const isFinanceOnly =
+    !canApproveReg &&
+    !canVerifyReg &&
+    access.hasAnyPermission(PERMISSIONS.FINANCE_READ, PERMISSIONS.FINANCE_WRITE);
+  const isParentView =
+    !canApproveReg &&
+    !canVerifyReg &&
+    !isFinanceOnly &&
+    access.hasAnyRole(SYSTEM_ROLE_CODES.PARENT, SYSTEM_ROLE_CODES.GUARDIAN);
+  const isStudentView =
+    !canApproveReg &&
+    !canVerifyReg &&
+    !isFinanceOnly &&
+    !isParentView &&
+    access.hasAnyRole(SYSTEM_ROLE_CODES.STUDENT);
 
   const [selectedInstitutionId, setSelectedInstitutionId] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -224,41 +272,56 @@ export function RegistrationsPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#172033]">
-            {terminology.learnerSingular} Registration
+            {isParentView
+              ? `My Children's Registrations`
+              : isStudentView
+                ? 'My Registration Status'
+                : isFinanceOnly
+                  ? 'Registration Fee Clearance'
+                  : `${terminology.learnerSingular} Registration`}
           </h1>
           <p className="mt-1 text-sm text-[#64748B]">
-            Verify documents, assess registration fees, issue permanent student numbers, and manage
-            returning-student re-registration independently of admissions and academic enrolment.
+            {isParentView
+              ? 'View your linked children’s registration status, fee clearance, and printable registration forms.'
+              : isStudentView
+                ? 'Track your registration status, student number, fee clearance, and printable registration form.'
+                : isFinanceOnly
+                  ? 'Assess registration invoices, verify fee clearance, and manage permitted fee overrides.'
+                  : 'Verify documents, assess registration fees, issue permanent student numbers, and manage returning-student re-registration independently of admissions and academic enrolment.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="w-60">
-            <Select
-              aria-label="Institution"
-              value={selectedInstitutionId}
-              onChange={(e) => setSelectedInstitutionId(e.target.value)}
+          {institutions.length > 1 && (
+            <div className="w-60">
+              <Select
+                aria-label="Institution"
+                value={selectedInstitutionId}
+                onChange={(e) => setSelectedInstitutionId(e.target.value)}
+              >
+                {institutions.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
+          {canInitiateReturning && (
+            <Button
+              variant="teal"
+              onClick={() => {
+                setReturningForm((f) => ({
+                  ...f,
+                  academicYearId: yearsQuery.data?.[0]?.id ?? '',
+                  gradeLevelId: allGrades[0]?.id ?? '',
+                }));
+                setReturningOpen(true);
+              }}
             >
-              {institutions.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <Button
-            variant="teal"
-            onClick={() => {
-              setReturningForm((f) => ({
-                ...f,
-                academicYearId: yearsQuery.data?.[0]?.id ?? '',
-                gradeLevelId: allGrades[0]?.id ?? '',
-              }));
-              setReturningOpen(true);
-            }}
-          >
-            <RefreshCw className="h-4 w-4" />
-            Returning {terminology.learnerSingular}
-          </Button>
+              <RefreshCw className="h-4 w-4" />
+              Returning {terminology.learnerSingular}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -517,90 +580,105 @@ export function RegistrationsPage() {
             </div>
 
             {activeReg.status !== RegistrationStatus.REGISTERED &&
-              activeReg.status !== RegistrationStatus.CANCELLED && (
+              activeReg.status !== RegistrationStatus.CANCELLED &&
+              (canAssessFees || canOverrideFees || canVerifyReg || canApproveReg || canCancelReg) && (
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Card className="space-y-3 p-4">
-                    <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase text-[#64748B]">
-                      <Receipt className="h-4 w-4" />
-                      Fee Assessment & Clearance
-                    </h4>
-                    <div className="flex gap-2">
-                      <Input
-                        label="Fee Amount"
-                        value={feeAmount}
-                        onChange={(e) => setFeeAmount(e.target.value)}
-                      />
-                      <Button
-                        size="sm"
-                        className="mt-6"
-                        onClick={() => assessFeeMut.mutate()}
-                        isLoading={assessFeeMut.isPending}
-                      >
-                        Assess Invoice
-                      </Button>
-                    </div>
-                    <div className="flex gap-2">
-                      <Input
-                        label="Override Reason (Policy)"
-                        placeholder="e.g. Scholarship / deferred payment"
-                        value={overrideReason}
-                        onChange={(e) => setOverrideReason(e.target.value)}
-                      />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="mt-6"
-                        disabled={!overrideReason.trim()}
-                        onClick={() => overrideMut.mutate()}
-                      >
-                        <ShieldAlert className="h-3.5 w-3.5" />
-                        Override
-                      </Button>
-                    </div>
-                  </Card>
+                  {(canAssessFees || canOverrideFees) && (
+                    <Card className="space-y-3 p-4">
+                      <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase text-[#64748B]">
+                        <Receipt className="h-4 w-4" />
+                        Fee Assessment &amp; Clearance
+                      </h4>
+                      {canAssessFees && (
+                        <div className="flex gap-2">
+                          <Input
+                            label="Fee Amount"
+                            value={feeAmount}
+                            onChange={(e) => setFeeAmount(e.target.value)}
+                          />
+                          <Button
+                            size="sm"
+                            className="mt-6"
+                            onClick={() => assessFeeMut.mutate()}
+                            isLoading={assessFeeMut.isPending}
+                          >
+                            Assess Invoice
+                          </Button>
+                        </div>
+                      )}
+                      {canOverrideFees && (
+                        <div className="flex gap-2">
+                          <Input
+                            label="Override Reason (Policy)"
+                            placeholder="e.g. Scholarship / deferred payment"
+                            value={overrideReason}
+                            onChange={(e) => setOverrideReason(e.target.value)}
+                          />
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="mt-6"
+                            disabled={!overrideReason.trim()}
+                            onClick={() => overrideMut.mutate()}
+                          >
+                            <ShieldAlert className="h-3.5 w-3.5" />
+                            Override
+                          </Button>
+                        </div>
+                      )}
+                    </Card>
+                  )}
 
-                  <Card className="space-y-3 p-4">
-                    <h4 className="text-xs font-semibold uppercase text-[#64748B]">
-                      Verification & Approval
-                    </h4>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => submitMut.mutate()}
-                        isLoading={submitMut.isPending}
-                      >
-                        Submit for Check
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="teal"
-                        onClick={() => approveMut.mutate()}
-                        isLoading={approveMut.isPending}
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Approve & Issue Number
-                      </Button>
-                    </div>
-                    <div className="flex gap-2 pt-2">
-                      <Input
-                        label="Cancel Reason"
-                        placeholder="Applicant withdrew..."
-                        value={cancelReason}
-                        onChange={(e) => setCancelReason(e.target.value)}
-                      />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="mt-6 text-rose-600"
-                        disabled={!cancelReason.trim()}
-                        onClick={() => cancelMut.mutate()}
-                      >
-                        <XCircle className="h-3.5 w-3.5" />
-                        Cancel
-                      </Button>
-                    </div>
-                  </Card>
+                  {(canVerifyReg || canApproveReg || canCancelReg) && (
+                    <Card className="space-y-3 p-4">
+                      <h4 className="text-xs font-semibold uppercase text-[#64748B]">
+                        Verification &amp; Approval
+                      </h4>
+                      <div className="flex flex-wrap gap-2">
+                        {canVerifyReg && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => submitMut.mutate()}
+                            isLoading={submitMut.isPending}
+                          >
+                            Submit for Check
+                          </Button>
+                        )}
+                        {canApproveReg && (
+                          <Button
+                            size="sm"
+                            variant="teal"
+                            onClick={() => approveMut.mutate()}
+                            isLoading={approveMut.isPending}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Approve &amp; Issue Number
+                          </Button>
+                        )}
+                      </div>
+                      {canCancelReg && (
+                        <div className="flex gap-2 pt-2">
+                          <Input
+                            label="Cancel Reason"
+                            placeholder="Applicant withdrew..."
+                            value={cancelReason}
+                            onChange={(e) => setCancelReason(e.target.value)}
+                          />
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="mt-6 text-rose-600"
+                            disabled={!cancelReason.trim()}
+                            onClick={() => cancelMut.mutate()}
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            Cancel
+                          </Button>
+                        </div>
+                      )}
+                    </Card>
+                  )}
                 </div>
               )}
 

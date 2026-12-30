@@ -84,7 +84,11 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     );
   }
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    const lastSlug = localStorage.getItem('zamedu_last_institution_slug');
+    const loginUrl = lastSlug
+      ? `/login?institution=${encodeURIComponent(lastSlug)}`
+      : '/login';
+    return <Navigate to={loginUrl} replace />;
   }
   const access = buildUserAccessProfile(user, activeTenantId);
   if (!canAccessPath(location.pathname, access)) {

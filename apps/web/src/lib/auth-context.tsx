@@ -7,6 +7,7 @@ const STORAGE_KEYS = {
   REFRESH_TOKEN: 'zamedu_refresh_token',
   TENANT_ID: 'zamedu_tenant_id',
   INSTITUTION_ID: 'zamedu_institution_id',
+  LAST_INSTITUTION_SLUG: 'zamedu_last_institution_slug',
 };
 
 interface AuthContextValue {
@@ -130,6 +131,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refreshProfile();
   }, [refreshProfile]);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!user || user.isPlatformAdmin) {
+      root.style.setProperty('--brand-primary', '#173B65');
+      root.style.setProperty('--brand-secondary', '#0D9488');
+      return;
+    }
+    const matched =
+      user.memberships.find(
+        (m) =>
+          m.tenantId === activeTenantId &&
+          (m.institutionId === activeInstitutionId || m.institutionId === null),
+      ) ??
+      user.memberships.find((m) => m.tenantId === activeTenantId) ??
+      user.memberships[0];
+
+    root.style.setProperty('--brand-primary', matched?.primaryColor || '#173B65');
+    root.style.setProperty('--brand-secondary', matched?.secondaryColor || '#0D9488');
+  }, [user, activeTenantId, activeInstitutionId]);
+
   const applyLoginResponse = useCallback(
     (res: AuthTokensResponse) => {
       if (res.mfaRequired) {
@@ -141,13 +162,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(res.user);
         if (res.activeTenantId) {
           setActiveTenant(res.activeTenantId, res.activeInstitutionId ?? null);
+          const matched =
+            res.user.memberships.find(
+              (m) =>
+                m.tenantId === res.activeTenantId &&
+                (m.institutionId === res.activeInstitutionId || m.institutionId === null),
+            ) ?? res.user.memberships.find((m) => m.tenantId === res.activeTenantId);
+          const slug = matched?.institutionSlug || matched?.tenantSlug || '';
+          if (slug) {
+            localStorage.setItem(STORAGE_KEYS.LAST_INSTITUTION_SLUG, slug);
+          }
         } else if (res.user.isPlatformAdmin) {
+          localStorage.removeItem(STORAGE_KEYS.LAST_INSTITUTION_SLUG);
           setActiveTenant(null, null);
         } else if (res.user.memberships.length > 0) {
-          setActiveTenant(
-            res.user.memberships[0].tenantId,
-            res.user.memberships[0].institutionId,
-          );
+          const first = res.user.memberships[0];
+          const slug = first.institutionSlug || first.tenantSlug || '';
+          if (slug) {
+            localStorage.setItem(STORAGE_KEYS.LAST_INSTITUTION_SLUG, slug);
+          }
+          setActiveTenant(first.tenantId, first.institutionId);
         }
       }
     },

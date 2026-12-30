@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { PERMISSIONS } from '@zamedu/types';
 import { TenantCtx } from '../../common/decorators/current-user.decorator';
@@ -21,6 +21,9 @@ export class AuditLogsController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
+    if (!ctx.isPlatformScope) {
+      throw new ForbiddenException('Audit logs are restricted to ZAMEDU platform administrators.');
+    }
     return this.auditLogsService.findAll({
       tenantId: ctx.tenantId,
       isPlatformScope: ctx.isPlatformScope,

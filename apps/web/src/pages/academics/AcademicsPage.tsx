@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Calendar, Layers, Plus, School } from 'lucide-react';
+import { BookOpen, Calendar, GraduationCap, Layers, Plus, School } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import {
   Alert,
@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
 
-type Tab = 'years' | 'levels' | 'classes' | 'subjects';
+type Tab = 'years' | 'levels' | 'classes' | 'subjects' | 'programs';
 
 export function AcademicsPage() {
   const { api } = useAuth();
@@ -34,6 +34,8 @@ export function AcademicsPage() {
   const [classModalOpen, setClassModalOpen] = useState(false);
   const [streamTargetClassId, setStreamTargetClassId] = useState<string | null>(null);
   const [subjectModalOpen, setSubjectModalOpen] = useState(false);
+  const [programModalOpen, setProgramModalOpen] = useState(false);
+  const [moduleTargetProgramId, setModuleTargetProgramId] = useState<string | null>(null);
 
   // Forms
   const [yearForm, setYearForm] = useState({
@@ -69,6 +71,18 @@ export function AcademicsPage() {
     educationLevelId: '',
     isCore: true,
     creditValue: '',
+  });
+  const [programForm, setProgramForm] = useState({
+    name: '',
+    code: '',
+    awardLevel: 'Diploma',
+    durationYears: '3',
+  });
+  const [moduleForm, setModuleForm] = useState({
+    name: '',
+    code: '',
+    creditValue: '3',
+    semesterNumber: '1',
   });
 
   const institutionsQuery = useQuery({
@@ -106,6 +120,12 @@ export function AcademicsPage() {
   const subjectsQuery = useQuery({
     queryKey: ['subjects', selectedInstitutionId],
     queryFn: () => api.listSubjects(selectedInstitutionId || undefined),
+    enabled: Boolean(selectedInstitutionId),
+  });
+
+  const programsQuery = useQuery({
+    queryKey: ['programs', selectedInstitutionId],
+    queryFn: () => api.listPrograms(selectedInstitutionId || undefined),
     enabled: Boolean(selectedInstitutionId),
   });
 
@@ -234,11 +254,47 @@ export function AcademicsPage() {
     onError: (e) => setModalError(e instanceof Error ? e.message : 'Failed to create subject'),
   });
 
+  const createProgramMut = useMutation({
+    mutationFn: () =>
+      api.createProgram({
+        institutionId: selectedInstitutionId,
+        name: programForm.name.trim(),
+        code: programForm.code.trim().toUpperCase(),
+        awardLevel: programForm.awardLevel.trim(),
+        durationYears: programForm.durationYears ? Number(programForm.durationYears) : 3,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['programs'] });
+      setProgramModalOpen(false);
+      setProgramForm({ name: '', code: '', awardLevel: 'Diploma', durationYears: '3' });
+      setModalError(null);
+    },
+    onError: (e) => setModalError(e instanceof Error ? e.message : 'Failed to create programme'),
+  });
+
+  const createModuleMut = useMutation({
+    mutationFn: () =>
+      api.createCourse(moduleTargetProgramId!, {
+        name: moduleForm.name.trim(),
+        code: moduleForm.code.trim().toUpperCase(),
+        creditValue: moduleForm.creditValue ? Number(moduleForm.creditValue) : 3,
+        semesterNumber: moduleForm.semesterNumber ? Number(moduleForm.semesterNumber) : undefined,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['programs'] });
+      setModuleTargetProgramId(null);
+      setModuleForm({ name: '', code: '', creditValue: '3', semesterNumber: '1' });
+      setModalError(null);
+    },
+    onError: (e) => setModalError(e instanceof Error ? e.message : 'Failed to add module'),
+  });
+
   const tabs: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'years', label: 'Academic Years & Terms', icon: Calendar },
     { id: 'levels', label: 'Education & Grade Levels', icon: Layers },
     { id: 'classes', label: 'Classes & Streams', icon: School },
     { id: 'subjects', label: 'Subjects', icon: BookOpen },
+    { id: 'programs', label: 'Programmes & Modules', icon: GraduationCap },
   ];
 
   return (
@@ -579,6 +635,92 @@ export function AcademicsPage() {
                 </table>
               </div>
             </Card>
+          )}
+        </div>
+      )}
+
+      {/* TAB 5: PROGRAMMES & MODULES */}
+      {tab === 'programs' && (
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <Button
+              onClick={() => {
+                setModalError(null);
+                setProgramModalOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              New Programme
+            </Button>
+          </div>
+          {programsQuery.isLoading ? (
+            <LoadingState label="Loading programmes & modules..." />
+          ) : (programsQuery.data ?? []).length === 0 ? (
+            <EmptyState
+              icon={GraduationCap}
+              title="No programmes configured"
+              description="Create a programme (Diploma, Certificate, Degree, etc.) and add its modules or courses."
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {(programsQuery.data ?? []).map((prog) => {
+                const modules = prog.courses ?? [];
+                return (
+                  <Card key={prog.id}>
+                    <CardHeader
+                      title={prog.name}
+                      description={`${prog.code} · ${prog.awardLevel} · ${prog.durationYears} yr(s)`}
+                      action={
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setModalError(null);
+                            setModuleTargetProgramId(prog.id);
+                            setModuleForm({
+                              name: '',
+                              code: '',
+                              creditValue: '3',
+                              semesterNumber: '1',
+                            });
+                          }}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Add Module
+                        </Button>
+                      }
+                    />
+                    <div className="divide-y divide-slate-100 px-6 py-2">
+                      {modules.length === 0 ? (
+                        <p className="py-4 text-xs text-[#64748B]">
+                          No modules added to this programme yet.
+                        </p>
+                      ) : (
+                        modules.map((mod) => (
+                          <div
+                            key={mod.id}
+                            className="flex items-center justify-between gap-2 py-2.5 text-sm"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-medium text-[#172033]">{mod.name}</span>
+                              <span className="ml-2 font-mono text-xs text-[#64748B]">
+                                {mod.code}
+                              </span>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2 text-xs text-[#64748B]">
+                              {mod.semesterNumber && (
+                                <Badge variant="info">Sem/Term {mod.semesterNumber}</Badge>
+                              )}
+                              <span>{Number(mod.creditValue ?? 0)} cr</span>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
           )}
         </div>
       )}
@@ -984,6 +1126,15 @@ export function AcademicsPage() {
               </option>
             ))}
           </Select>
+          <Input
+            label="Credit Value (Optional)"
+            type="number"
+            min="0"
+            step="0.5"
+            placeholder="e.g. 3"
+            value={subjectForm.creditValue}
+            onChange={(e) => setSubjectForm({ ...subjectForm, creditValue: e.target.value })}
+          />
           <label className="flex items-center gap-2 text-xs text-[#172033]">
             <input
               type="checkbox"
@@ -998,6 +1149,119 @@ export function AcademicsPage() {
             </Button>
             <Button type="submit" isLoading={createSubjectMut.isPending}>
               Create Subject
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={programModalOpen}
+        onClose={() => setProgramModalOpen(false)}
+        title="Create Programme"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            createProgramMut.mutate();
+          }}
+          className="space-y-4"
+        >
+          {modalError && <Alert variant="error">{modalError}</Alert>}
+          <Input
+            label="Programme Name *"
+            placeholder="e.g. Diploma in Business Administration"
+            value={programForm.name}
+            onChange={(e) => setProgramForm({ ...programForm, name: e.target.value })}
+            required
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input
+              label="Programme Code *"
+              placeholder="DIP-BUS"
+              value={programForm.code}
+              onChange={(e) => setProgramForm({ ...programForm, code: e.target.value.toUpperCase() })}
+              required
+            />
+            <Input
+              label="Award Level *"
+              placeholder="Diploma / Certificate / Degree"
+              value={programForm.awardLevel}
+              onChange={(e) => setProgramForm({ ...programForm, awardLevel: e.target.value })}
+              required
+            />
+          </div>
+          <Input
+            label="Duration (Years)"
+            type="number"
+            min="1"
+            value={programForm.durationYears}
+            onChange={(e) => setProgramForm({ ...programForm, durationYears: e.target.value })}
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setProgramModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" isLoading={createProgramMut.isPending}>
+              Create Programme
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(moduleTargetProgramId)}
+        onClose={() => setModuleTargetProgramId(null)}
+        title="Add Module / Course"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            createModuleMut.mutate();
+          }}
+          className="space-y-4"
+        >
+          {modalError && <Alert variant="error">{modalError}</Alert>}
+          <Input
+            label="Module Name *"
+            placeholder="e.g. Principles of Management"
+            value={moduleForm.name}
+            onChange={(e) => setModuleForm({ ...moduleForm, name: e.target.value })}
+            required
+          />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Input
+              label="Module Code *"
+              placeholder="BUS-101"
+              value={moduleForm.code}
+              onChange={(e) => setModuleForm({ ...moduleForm, code: e.target.value.toUpperCase() })}
+              required
+            />
+            <Input
+              label="Credits"
+              type="number"
+              min="0"
+              step="0.5"
+              value={moduleForm.creditValue}
+              onChange={(e) => setModuleForm({ ...moduleForm, creditValue: e.target.value })}
+            />
+            <Input
+              label="Semester / Term"
+              type="number"
+              min="1"
+              value={moduleForm.semesterNumber}
+              onChange={(e) => setModuleForm({ ...moduleForm, semesterNumber: e.target.value })}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setModuleTargetProgramId(null)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" isLoading={createModuleMut.isPending}>
+              Add Module
             </Button>
           </div>
         </form>

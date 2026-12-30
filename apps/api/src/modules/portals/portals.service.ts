@@ -549,7 +549,7 @@ export class PortalsService {
 
       const activeClassGroupId = student.enrollments[0]?.classGroupId ?? null;
 
-      const [timetableSlots, attRecords, results, reportCards, curricula, announcements] =
+      const [timetableSlots, attRecords, results, reportCards, curricula, announcements, invoices] =
         await Promise.all([
           activeClassGroupId
             ? tx.timetableSlot.findMany({
@@ -574,7 +574,16 @@ export class PortalsService {
             : [],
           tx.attendanceRecord.findMany({
             where: { tenantId: ctx.tenantId!, studentId: student.id },
-            select: { status: true },
+            include: {
+              session: {
+                select: {
+                  sessionDate: true,
+                  subject: { select: { name: true } },
+                },
+              },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 50,
           }),
           tx.assessmentResult.findMany({
             where: {
@@ -615,6 +624,22 @@ export class PortalsService {
             orderBy: [{ isPinned: 'desc' }, { publishedAt: 'desc' }],
             take: 15,
           }),
+          tx.invoice.findMany({
+            where: { tenantId: ctx.tenantId!, studentId: student.id },
+            orderBy: { createdAt: 'desc' },
+            take: 25,
+            select: {
+              id: true,
+              invoiceNumber: true,
+              currency: true,
+              totalAmount: true,
+              paidAmount: true,
+              balance: true,
+              status: true,
+              dueDate: true,
+              notes: true,
+            },
+          }),
         ]);
 
       const total = attRecords.length;
@@ -626,6 +651,11 @@ export class PortalsService {
         total === 0 ? 0 : Math.round(((present + late) / total) * 10000) / 100;
 
       const latestEnroll = student.enrollments[0];
+
+      const totalBilled = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount), 0);
+      const totalPaid = invoices.reduce((sum, inv) => sum + Number(inv.paidAmount), 0);
+      const outstandingBalance = invoices.reduce((sum, inv) => sum + Number(inv.balance), 0);
+      const currency = invoices[0]?.currency ?? student.institution.currency ?? 'ZMW';
 
       return {
         student: {
@@ -641,6 +671,25 @@ export class PortalsService {
         },
         timetableSlots,
         attendanceSummary: { total, present, late, absent, excused, attendanceRate },
+        recentAttendance: attRecords.map((r) => ({
+          id: r.id,
+          date: r.session?.sessionDate?.toISOString() ?? '',
+          status: r.status,
+          subjectName: r.session?.subject?.name ?? null,
+          remarks: r.remarks ?? null,
+        })),
+        invoices: invoices.map((inv) => ({
+          id: inv.id,
+          invoiceNumber: inv.invoiceNumber,
+          currency: inv.currency,
+          totalAmount: String(inv.totalAmount),
+          paidAmount: String(inv.paidAmount),
+          balance: String(inv.balance),
+          status: inv.status,
+          dueDate: inv.dueDate ? inv.dueDate.toISOString() : null,
+          notes: inv.notes,
+        })),
+        feeSummary: { currency, totalBilled, totalPaid, outstandingBalance },
         publishedResults: results.map((r) => ({
           id: r.id,
           assessmentName: r.assessment.name,

@@ -200,6 +200,8 @@ export interface UserMembershipSummary {
   institutionName: string | null;
   institutionSlug?: string | null;
   institutionType: InstitutionType | null;
+  primaryColor?: string | null;
+  secondaryColor?: string | null;
   status: MembershipStatus;
   roles: {
     id: string;
@@ -1374,6 +1376,30 @@ export interface StudentPortalOverviewDto {
     absent: number;
     excused: number;
     attendanceRate: number;
+  };
+  recentAttendance?: {
+    id: string;
+    date: string;
+    status: string;
+    subjectName: string | null;
+    remarks: string | null;
+  }[];
+  invoices?: {
+    id: string;
+    invoiceNumber: string;
+    currency: string;
+    totalAmount: string;
+    paidAmount: string;
+    balance: string;
+    status: string;
+    dueDate: string | null;
+    notes: string | null;
+  }[];
+  feeSummary?: {
+    currency: string;
+    totalBilled: number;
+    totalPaid: number;
+    outstandingBalance: number;
   };
   publishedResults: {
     id: string;

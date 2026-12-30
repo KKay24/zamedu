@@ -639,7 +639,16 @@ export class AuthService {
           memberships: {
             where: { status: MembershipStatus.ACTIVE },
             include: {
-              tenant: true,
+              tenant: {
+                include: {
+                  institutions: {
+                    where: { isActive: true },
+                    orderBy: { createdAt: 'asc' },
+                    take: 1,
+                    select: { primaryColor: true, secondaryColor: true, slug: true, name: true },
+                  },
+                },
+              },
               institution: true,
               membershipRoles: {
                 include: {
@@ -677,8 +686,12 @@ export class AuthService {
           tenantSlug: m.tenant.slug,
           institutionId: m.institutionId,
           institutionName: m.institution?.name ?? null,
-          institutionSlug: m.institution?.slug ?? null,
+          institutionSlug: m.institution?.slug ?? m.tenant.institutions?.[0]?.slug ?? null,
           institutionType: m.institution?.type ?? null,
+          primaryColor:
+            m.institution?.primaryColor ?? m.tenant.institutions?.[0]?.primaryColor ?? null,
+          secondaryColor:
+            m.institution?.secondaryColor ?? m.tenant.institutions?.[0]?.secondaryColor ?? null,
           status: m.status,
           roles: m.membershipRoles.map((mr) => ({
             id: mr.role.id,

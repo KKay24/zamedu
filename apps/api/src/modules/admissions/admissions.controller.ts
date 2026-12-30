@@ -92,6 +92,7 @@ export class AdmissionsController {
   @RequireAnyPermission(PERMISSIONS.ADMISSIONS_MANAGE, PERMISSIONS.ADMISSIONS_APPLICATION_VIEW)
   findAll(
     @TenantCtx() ctx: VerifiedTenantContext,
+    @CurrentUser() actor: AuthenticatedUser,
     @Query('search') search?: string,
     @Query('status') status?: AdmissionStatus,
     @Query('institutionId') institutionId?: string,
@@ -101,22 +102,30 @@ export class AdmissionsController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.admissionsService.findAll(ctx, {
-      search,
-      status,
-      institutionId,
-      campusId,
-      educationLevelId,
-      programId,
-      page: page ? Number(page) : 1,
-      limit: limit ? Number(limit) : 20,
-    });
+    return this.admissionsService.findAll(
+      ctx,
+      {
+        search,
+        status,
+        institutionId,
+        campusId,
+        educationLevelId,
+        programId,
+        page: page ? Number(page) : 1,
+        limit: limit ? Number(limit) : 20,
+      },
+      actor,
+    );
   }
 
   @Get(':id')
   @RequireAnyPermission(PERMISSIONS.ADMISSIONS_MANAGE, PERMISSIONS.ADMISSIONS_APPLICATION_VIEW)
-  findOne(@Param('id', ParseUUIDPipe) id: string, @TenantCtx() ctx: VerifiedTenantContext) {
-    return this.admissionsService.findOne(id, ctx);
+  findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @TenantCtx() ctx: VerifiedTenantContext,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.admissionsService.findOne(id, ctx, actor);
   }
 
   @Post()

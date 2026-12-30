@@ -111,7 +111,7 @@ export function AppShell() {
     ? 'Education SaaS Platform'
     : activeMembership?.tenantName && activeMembership.tenantName !== brandName
       ? activeMembership.tenantName
-      : 'Powered by ZAMEDU';
+      : 'Powered by kk';
 
   const inboxQuery = useQuery({
     queryKey: ['notifications-inbox'],
@@ -201,8 +201,21 @@ export function AppShell() {
   }
 
   async function handleLogout() {
+    const slug = !access.isPlatformAdmin
+      ? activeMembership?.institutionSlug ||
+        activeMembership?.tenantSlug ||
+        localStorage.getItem('zamedu_last_institution_slug') ||
+        null
+      : null;
+    if (slug) {
+      localStorage.setItem('zamedu_last_institution_slug', slug);
+    } else if (access.isPlatformAdmin) {
+      localStorage.removeItem('zamedu_last_institution_slug');
+    }
     await logout();
-    navigate('/login');
+    navigate(slug ? `/login?institution=${encodeURIComponent(slug)}` : '/login', {
+      replace: true,
+    });
   }
 
   const sidebarContent = (
@@ -237,16 +250,27 @@ export function AppShell() {
             <nav className="space-y-1">
               {section.items.map((item) => {
                 const Icon = item.icon;
+                const [itemPath, itemQuery] = item.to.split('?');
+                const currentFull = `${location.pathname}${location.search}`;
+                const hasQuery = Boolean(itemQuery);
+                const matchesItem = hasQuery
+                  ? currentFull === item.to
+                  : item.to === '/portal/student'
+                    ? location.pathname === '/portal/student' &&
+                      (!location.search || location.search === '?section=dashboard')
+                    : item.end
+                      ? location.pathname === itemPath
+                      : location.pathname === itemPath || location.pathname.startsWith(`${itemPath}/`);
                 return (
                   <NavLink
                     key={item.to}
                     to={item.to}
                     end={Boolean(item.end)}
                     onClick={() => setMobileMenuOpen(false)}
-                    className={({ isActive }) =>
+                    className={() =>
                       cn(
                         'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-                        isActive
+                        matchesItem
                           ? 'bg-white/15 text-white shadow-xs'
                           : 'text-slate-300 hover:bg-white/10 hover:text-white',
                       )
@@ -311,7 +335,9 @@ export function AppShell() {
   return (
     <div className="flex min-h-screen bg-[#F8FAFC]">
       {/* Desktop sidebar */}
-      <aside className="hidden w-64 shrink-0 lg:block">{sidebarContent}</aside>
+      <aside className="hidden w-64 shrink-0 lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:block lg:h-screen">
+        {sidebarContent}
+      </aside>
 
       {/* Mobile sidebar drawer */}
       {mobileMenuOpen && (
@@ -329,7 +355,7 @@ export function AppShell() {
       )}
 
       {/* Main content area */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button

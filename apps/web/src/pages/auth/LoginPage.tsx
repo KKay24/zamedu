@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { GraduationCap, Lock, ShieldCheck } from 'lucide-react';
@@ -19,6 +19,7 @@ export function LoginPage() {
     tenantSlug: string;
     motto: string | null;
     primaryColor: string;
+    secondaryColor: string;
   }>({
     queryKey: ['login-institution-brand', institutionSlug],
     queryFn: async () => {
@@ -26,14 +27,32 @@ export function LoginPage() {
       const res = await fetch(
         `${apiBase}/admissions/public/${encodeURIComponent(institutionSlug)}`,
       );
-      if (!res.ok) throw new Error('Institution not found');
+      if (res.status === 404) {
+        const err = new Error('NOT_FOUND');
+        err.name = 'InstitutionNotFoundError';
+        throw err;
+      }
+      if (!res.ok) throw new Error('SERVER_UNAVAILABLE');
       return res.json();
     },
     enabled: Boolean(institutionSlug),
     retry: false,
   });
   const brand = institutionQuery.data ?? null;
-  const invalidInstitutionPortal = Boolean(institutionSlug) && institutionQuery.isError;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--brand-primary', brand?.primaryColor || '#173B65');
+    root.style.setProperty('--brand-secondary', brand?.secondaryColor || '#0D9488');
+  }, [brand?.primaryColor, brand?.secondaryColor]);
+  const institutionNotFound =
+    Boolean(institutionSlug) &&
+    institutionQuery.isError &&
+    institutionQuery.error instanceof Error &&
+    institutionQuery.error.name === 'InstitutionNotFoundError';
+  const apiUnavailable =
+    Boolean(institutionSlug) && institutionQuery.isError && !institutionNotFound;
+  const invalidInstitutionPortal = institutionNotFound;
 
   const userBelongsToRequestedInstitution = Boolean(
     user &&
@@ -197,7 +216,7 @@ export function LoginPage() {
           </h1>
           <p className="mt-1.5 text-sm text-[#64748B]">
             {brand
-              ? brand.motto || 'Sign in to the Institution Portal · Powered by ZAMEDU'
+              ? brand.motto || 'Sign in to the Institution Portal · Powered by kk'
               : 'Multi-Tenant School & Education Management Platform'}
           </p>
         </div>
@@ -207,6 +226,13 @@ export function LoginPage() {
             <Alert variant="error" className="mb-5">
               This institution login portal link is invalid or inactive. Please return to your
               institution&apos;s website and use the official login button.
+            </Alert>
+          )}
+
+          {apiUnavailable && (
+            <Alert variant="error" className="mb-5">
+              Unable to reach the authentication server right now. Please ensure the API server is
+              running and try again.
             </Alert>
           )}
 

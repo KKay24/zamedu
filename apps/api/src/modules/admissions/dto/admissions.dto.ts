@@ -1,4 +1,5 @@
 import { AdmissionStatus, Gender } from '@prisma/client';
+import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -14,7 +15,29 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
+
+export class ApplicationDocumentUploadDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(150)
+  label!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  fileName!: string;
+
+  @IsString()
+  @MinLength(3)
+  @MaxLength(120)
+  mimeType!: string;
+
+  @IsString()
+  @MinLength(4)
+  contentBase64!: string;
+}
 
 export class CreateAdmissionApplicationDto {
   @IsOptional()
@@ -208,6 +231,16 @@ export class CreateAdmissionApplicationDto {
   @IsOptional()
   @IsNumberString()
   admissionFeeAmount?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ApplicationDocumentUploadDto)
+  documents?: ApplicationDocumentUploadDto[];
+
+  @IsOptional()
+  @IsObject()
+  paymentSubmission?: Record<string, unknown>;
 }
 
 export class UpdateAdmissionDraftDto {

@@ -3,19 +3,25 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
   ClipboardList,
+  CreditCard,
   Eye,
   FileDown,
+  FileUp,
   Plus,
   Search,
+  Trash2,
   UserPlus,
 } from 'lucide-react';
 import {
   AdmissionStatus,
   Gender,
+  PERMISSIONS,
+  SYSTEM_ROLE_CODES,
   type AdmissionApplicationDto,
 } from '@zamedu/types';
 import { formatDateTime } from '@zamedu/utils';
 import { useAuth } from '@/lib/auth-context';
+import { buildUserAccessProfile } from '@/lib/navigation-access';
 import { getLearnerTerminology } from '@/lib/institution-terminology';
 import {
   Alert,
@@ -28,10 +34,37 @@ import {
   Modal,
   Select,
 } from '@/components/ui/primitives';
+import { PaymentProviderPicker } from '@/components/ui/PaymentProviderPicker';
 
 export function AdmissionsPage() {
-  const { api } = useAuth();
+  const { api, user, activeTenantId, activeInstitutionId } = useAuth();
   const queryClient = useQueryClient();
+  const access = buildUserAccessProfile(user, activeTenantId, activeInstitutionId);
+
+  const canCreateApp = access.hasAnyPermission(
+    PERMISSIONS.ADMISSIONS_APPLICATION_CREATE,
+    PERMISSIONS.ADMISSIONS_MANAGE,
+  );
+  const canReviewApp = access.hasAnyPermission(
+    PERMISSIONS.ADMISSIONS_APPLICATION_REVIEW,
+    PERMISSIONS.ADMISSIONS_MANAGE,
+  );
+  const canApproveApp = access.hasAnyPermission(
+    PERMISSIONS.ADMISSIONS_APPLICATION_APPROVE,
+    PERMISSIONS.ADMISSIONS_MANAGE,
+  );
+  const canRejectApp = access.hasAnyPermission(
+    PERMISSIONS.ADMISSIONS_APPLICATION_REJECT,
+    PERMISSIONS.ADMISSIONS_MANAGE,
+  );
+  const canDecideApp = canReviewApp || canApproveApp || canRejectApp;
+  const canQuickEnrol =
+    canApproveApp &&
+    access.hasAnyPermission(PERMISSIONS.STUDENTS_REGISTRATION_CREATE, PERMISSIONS.ADMISSIONS_MANAGE);
+  const isParentView =
+    !canDecideApp && access.hasAnyRole(SYSTEM_ROLE_CODES.PARENT, SYSTEM_ROLE_CODES.GUARDIAN);
+  const isStudentView =
+    !canDecideApp && !isParentView && access.hasAnyRole(SYSTEM_ROLE_CODES.STUDENT);
 
   const [selectedInstitutionId, setSelectedInstitutionId] = useState('');
   const [search, setSearch] = useState('');
@@ -68,10 +101,54 @@ export function AdmissionsPage() {
     guardianPhone: '',
     guardianEmail: '',
     admissionFeeAmount: '150.00',
+    paymentMethod: 'MTN_MOMO',
+    paymentReference: '',
+    payerName: '',
+    payerPhone: '',
     consentDataProtection: true,
     consentMedicalEmergency: true,
     saveAsDraft: false,
   });
+  const [wizardDocs, setWizardDocs] = useState<
+    Array<{ label: string; fileName: string; mimeType: string; sizeBytes: number; contentBase64: string }>
+  >([]);
+  const [wizardProofDoc, setWizardProofDoc] = useState<{
+    label: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    contentBase64: string;
+  } | null>(null);
+
+  const readBase64 = (file: File) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const s = String(reader.result || '');
+        resolve(s.includes(',') ? s.slice(s.indexOf(',') + 1) : s);
+      };
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+
+  async function handleWizardFile(label: string, file: File | null, isProof = false) {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setFormError(`"${file.name}" exceeds the 5 MB limit.`);
+      return;
+    }
+    setFormError(null);
+    const contentBase64 = await readBase64(file);
+    const item = {
+      label,
+      fileName: file.name,
+      mimeType: file.type || 'application/octet-stream',
+      sizeBytes: file.size,
+      contentBase64,
+    };
+    if (isProof) setWizardProofDoc(item);
+    else setWizardDocs((prev) => [...prev.filter((d) => d.label !== label), item]);
+  }
 
   const [reviewEntry, setReviewEntry] = useState({
     stage: 'DOCUMENT_CHECK',
@@ -184,6 +261,22 @@ export function AdmissionsPage() {
         guardianPhone: newForm.guardianPhone,
         guardianEmail: newForm.guardianEmail || undefined,
         admissionFeeAmount: newForm.admissionFeeAmount || undefined,
+        documents: [
+          ...wizardDocs,
+          ...(wizardProofDoc ? [wizardProofDoc] : []),
+        ].map(({ label, fileName, mimeType, contentBase64 }) => ({
+          label,
+          fileName,
+          mimeType,
+          contentBase64,
+        })),
+        paymentSubmission: {
+          method: newForm.paymentMethod,
+          reference: newForm.paymentReference.trim() || undefined,
+          payerName: newForm.payerName.trim() || undefined,
+          payerPhone: newForm.payerPhone.trim() || undefined,
+          amountDeclared: newForm.admissionFeeAmount || undefined,
+        },
         consentSnapshot: {
           dataProtectionAccepted: newForm.consentDataProtection,
           medicalEmergencyAuthorized: newForm.consentMedicalEmergency,
@@ -195,6 +288,8 @@ export function AdmissionsPage() {
       queryClient.invalidateQueries({ queryKey: ['admissions'] });
       setWizardOpen(false);
       setWizardStep(1);
+      setWizardDocs([]);
+      setWizardProofDoc(null);
       setFormError(null);
       setBannerSuccess(`Application ${res.applicationNumber} saved (${res.status}).`);
     },
@@ -309,43 +404,56 @@ export function AdmissionsPage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#172033]">Admissions Pipeline</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-[#172033]">
+            {isParentView
+              ? `My Children's Applications`
+              : isStudentView
+                ? 'My Admission Status'
+                : 'Admissions Pipeline'}
+          </h1>
           <p className="mt-1 text-sm text-[#64748B]">
-            Level-aware applications, document checks, interviews, decisions, and formal offer
-            letters. Accepting an offer starts Student Registration separately.
+            {isParentView
+              ? 'Track your submitted applications, review admission decisions, and respond to offer letters.'
+              : isStudentView
+                ? 'View your admission application status, reviews, and formal offer letters.'
+                : 'Level-aware applications, document checks, interviews, decisions, and formal offer letters. Accepting an offer starts Student Registration separately.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="w-60">
-            <Select
-              aria-label="Institution"
-              value={selectedInstitutionId}
-              onChange={(e) => setSelectedInstitutionId(e.target.value)}
+          {institutions.length > 1 && (
+            <div className="w-60">
+              <Select
+                aria-label="Institution"
+                value={selectedInstitutionId}
+                onChange={(e) => setSelectedInstitutionId(e.target.value)}
+              >
+                {institutions.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
+          {canCreateApp && (
+            <Button
+              onClick={() => {
+                setFormError(null);
+                setWizardStep(1);
+                setNewForm((f) => ({
+                  ...f,
+                  campusId: activeInst?.campuses?.[0]?.id ?? '',
+                  academicYearId: yearsQuery.data?.[0]?.id ?? '',
+                  targetGradeLevelId: allGrades[0]?.id ?? '',
+                  programId: programsQuery.data?.[0]?.id ?? '',
+                }));
+                setWizardOpen(true);
+              }}
             >
-              {institutions.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <Button
-            onClick={() => {
-              setFormError(null);
-              setWizardStep(1);
-              setNewForm((f) => ({
-                ...f,
-                campusId: activeInst?.campuses?.[0]?.id ?? '',
-                academicYearId: yearsQuery.data?.[0]?.id ?? '',
-                targetGradeLevelId: allGrades[0]?.id ?? '',
-                programId: programsQuery.data?.[0]?.id ?? '',
-              }));
-              setWizardOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            New Application Wizard
-          </Button>
+              <Plus className="h-4 w-4" />
+              New Application Wizard
+            </Button>
+          )}
         </div>
       </div>
 
@@ -439,7 +547,7 @@ export function AdmissionsPage() {
                           <Eye className="h-3.5 w-3.5" />
                           Details & Offers
                         </Button>
-                        {app.status === AdmissionStatus.APPROVED && (
+                        {canQuickEnrol && app.status === AdmissionStatus.APPROVED && (
                           <Button
                             size="sm"
                             variant="teal"
@@ -467,12 +575,19 @@ export function AdmissionsPage() {
       <Modal
         open={wizardOpen}
         onClose={() => setWizardOpen(false)}
-        title={`New Application — ${activeInst?.type ?? 'INSTITUTION'} (Step ${wizardStep} of 4)`}
-        maxWidth="max-w-2xl"
+        title={`New Application — ${activeInst?.type ?? 'INSTITUTION'} (Step ${wizardStep} of 6)`}
+        maxWidth="max-w-3xl"
       >
         <div className="space-y-4">
-          <div className="grid grid-cols-4 gap-2 text-center text-[11px] font-medium">
-            {['1. Intake', '2. Personal', isTertiary ? '3. Qualifications' : '3. Level Details', '4. Contact & Consent'].map(
+          <div className="grid grid-cols-2 gap-2 text-center text-[11px] font-medium sm:grid-cols-6">
+            {[
+              '1. Intake',
+              '2. Personal',
+              isTertiary ? '3. Qualifications' : '3. Level Details',
+              '4. Contact',
+              '5. Documents',
+              '6. Payment',
+            ].map(
               (label, idx) => (
                 <div
                   key={label}
@@ -672,6 +787,144 @@ export function AdmissionsPage() {
             </div>
           )}
 
+          {wizardStep === 5 && (
+            <div className="space-y-3">
+              <p className="text-xs text-[#64748B]">
+                Upload supporting documents (PDF, PNG, JPEG, WEBP, DOCX — max 5 MB per file).
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(isTertiary
+                  ? [
+                      'NRC / Passport Copy',
+                      'Grade 12 Certificate / Results Transcript',
+                      'Passport Photograph',
+                      'Other Supporting Document',
+                    ]
+                  : isEce
+                    ? [
+                        'Birth Certificate',
+                        'Child Photograph',
+                        'Parent / Guardian ID',
+                        'Immunisation / Medical Record',
+                      ]
+                    : [
+                        'Birth Certificate',
+                        'Previous School Report / Results',
+                        'Transfer Letter',
+                        'Student Photograph',
+                      ]
+                ).map((slotLabel) => {
+                  const doc = wizardDocs.find((d) => d.label === slotLabel);
+                  return (
+                    <div
+                      key={slotLabel}
+                      className="rounded-lg border border-dashed border-slate-300 bg-white p-3"
+                    >
+                      <p className="text-xs font-semibold text-[#172033]">{slotLabel}</p>
+                      {doc ? (
+                        <div className="mt-1.5 flex items-center justify-between gap-2 rounded bg-emerald-50 px-2 py-1 text-[11px] text-emerald-900">
+                          <span className="truncate">{doc.fileName}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setWizardDocs((prev) => prev.filter((d) => d.label !== slotLabel))
+                            }
+                            className="text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="mt-1 text-[11px] text-[#64748B]">No file selected</p>
+                      )}
+                      <label className="mt-2 inline-flex cursor-pointer items-center gap-1 rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-medium hover:bg-slate-100">
+                        <FileUp className="h-3 w-3" />
+                        {doc ? 'Replace' : 'Upload File'}
+                        <input
+                          type="file"
+                          accept=".pdf,.png,.jpg,.jpeg,.webp,.docx"
+                          className="hidden"
+                          onChange={(e) => {
+                            void handleWizardFile(slotLabel, e.target.files?.[0] ?? null);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {wizardStep === 6 && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                <CreditCard className="h-4 w-4 text-[#173B65]" />
+                <span>
+                  Application fee payment details are recorded as{' '}
+                  <strong>PENDING VERIFICATION</strong> until confirmed by Finance.
+                </span>
+              </div>
+              <PaymentProviderPicker
+                value={newForm.paymentMethod}
+                onChange={(method) => setNewForm({ ...newForm, paymentMethod: method })}
+                compact
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  label="Application Fee Amount"
+                  value={newForm.admissionFeeAmount}
+                  onChange={(e) => setNewForm({ ...newForm, admissionFeeAmount: e.target.value })}
+                />
+                <Input
+                  label="Transaction Reference (Optional)"
+                  placeholder="e.g. MM261228XYZ"
+                  value={newForm.paymentReference}
+                  onChange={(e) => setNewForm({ ...newForm, paymentReference: e.target.value })}
+                />
+                <Input
+                  label="Payer Phone (Optional)"
+                  value={newForm.payerPhone}
+                  onChange={(e) => setNewForm({ ...newForm, payerPhone: e.target.value })}
+                />
+              </div>
+              <div className="rounded-lg border border-dashed border-slate-300 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span>
+                    <strong>Proof of Payment:</strong>{' '}
+                    {wizardProofDoc ? wizardProofDoc.fileName : 'None attached (optional)'}
+                  </span>
+                  <div className="flex gap-2">
+                    {wizardProofDoc && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setWizardProofDoc(null)}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-medium hover:bg-slate-100">
+                      <FileUp className="h-3 w-3" />
+                      {wizardProofDoc ? 'Replace Receipt' : 'Upload Receipt'}
+                      <input
+                        type="file"
+                        accept=".pdf,.png,.jpg,.jpeg,.webp,.docx"
+                        className="hidden"
+                        onChange={(e) => {
+                          void handleWizardFile('Proof of Payment', e.target.files?.[0] ?? null, true);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="flex items-center justify-between pt-2">
             <Button
               type="button"
@@ -682,7 +935,7 @@ export function AdmissionsPage() {
               Previous
             </Button>
             <div className="flex gap-2">
-              {wizardStep === 4 ? (
+              {wizardStep === 6 ? (
                 <>
                   <Button
                     type="button"
@@ -702,7 +955,7 @@ export function AdmissionsPage() {
                   </Button>
                 </>
               ) : (
-                <Button type="button" onClick={() => setWizardStep((s) => Math.min(4, s + 1))}>
+                <Button type="button" onClick={() => setWizardStep((s) => Math.min(6, s + 1))}>
                   Next Step
                 </Button>
               )}
@@ -738,55 +991,65 @@ export function AdmissionsPage() {
             </div>
 
             {/* Record Review / Assessment */}
-            <Card className="space-y-3 p-4">
-              <h4 className="text-xs font-semibold uppercase text-[#64748B]">
-                1. Document Check / Interview / Entrance Assessment
-              </h4>
-              <div className="grid gap-2 sm:grid-cols-4">
-                <Select value={reviewEntry.stage} onChange={(e) => setReviewEntry({ ...reviewEntry, stage: e.target.value })}>
-                  <option value="DOCUMENT_CHECK">Document Check</option>
-                  <option value="INTERVIEW">Interview</option>
-                  <option value="ENTRANCE_EXAM">Entrance Exam</option>
-                  <option value="ELIGIBILITY">Eligibility</option>
-                </Select>
-                <Select value={reviewEntry.outcome} onChange={(e) => setReviewEntry({ ...reviewEntry, outcome: e.target.value })}>
-                  <option value="PASS">Pass</option>
-                  <option value="RECOMMENDED">Recommended</option>
-                  <option value="WAITLIST">Waitlist</option>
-                  <option value="FAIL">Fail</option>
-                </Select>
-                <Input placeholder="Score" value={reviewEntry.score} onChange={(e) => setReviewEntry({ ...reviewEntry, score: e.target.value })} />
-                <Button size="sm" onClick={() => addReviewMut.mutate()} isLoading={addReviewMut.isPending}>
-                  Add Review
-                </Button>
-              </div>
-              {(activeDetail.reviews?.length ?? 0) > 0 && (
-                <div className="space-y-1 text-xs text-[#64748B]">
-                  {activeDetail.reviews?.map((rv) => (
-                    <div key={rv.id}>
-                      <strong>{rv.stage}</strong>: {rv.outcome}
-                      {rv.score ? ` (${rv.score}/${rv.maxScore ?? 100})` : ''} — {rv.notes || 'Recorded'}
-                    </div>
-                  ))}
+            {canReviewApp && (
+              <Card className="space-y-3 p-4">
+                <h4 className="text-xs font-semibold uppercase text-[#64748B]">
+                  1. Document Check / Interview / Entrance Assessment
+                </h4>
+                <div className="grid gap-2 sm:grid-cols-4">
+                  <Select value={reviewEntry.stage} onChange={(e) => setReviewEntry({ ...reviewEntry, stage: e.target.value })}>
+                    <option value="DOCUMENT_CHECK">Document Check</option>
+                    <option value="INTERVIEW">Interview</option>
+                    <option value="ENTRANCE_EXAM">Entrance Exam</option>
+                    <option value="ELIGIBILITY">Eligibility</option>
+                  </Select>
+                  <Select value={reviewEntry.outcome} onChange={(e) => setReviewEntry({ ...reviewEntry, outcome: e.target.value })}>
+                    <option value="PASS">Pass</option>
+                    <option value="RECOMMENDED">Recommended</option>
+                    <option value="WAITLIST">Waitlist</option>
+                    <option value="FAIL">Fail</option>
+                  </Select>
+                  <Input placeholder="Score" value={reviewEntry.score} onChange={(e) => setReviewEntry({ ...reviewEntry, score: e.target.value })} />
+                  <Button size="sm" onClick={() => addReviewMut.mutate()} isLoading={addReviewMut.isPending}>
+                    Add Review
+                  </Button>
                 </div>
-              )}
-            </Card>
+                {(activeDetail.reviews?.length ?? 0) > 0 && (
+                  <div className="space-y-1 text-xs text-[#64748B]">
+                    {activeDetail.reviews?.map((rv) => (
+                      <div key={rv.id}>
+                        <strong>{rv.stage}</strong>: {rv.outcome}
+                        {rv.score ? ` (${rv.score}/${rv.maxScore ?? 100})` : ''} — {rv.notes || 'Recorded'}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            )}
 
             {/* Admission Decision */}
-            {activeDetail.status !== AdmissionStatus.ENROLLED && (
+            {canDecideApp && activeDetail.status !== AdmissionStatus.ENROLLED && (
               <Card className="space-y-3 p-4">
                 <h4 className="text-xs font-semibold uppercase text-[#64748B]">
                   2. Admission Decision (Validated Lifecycle)
                 </h4>
                 <div className="grid gap-2 sm:grid-cols-3">
                   <Select value={decisionStatus} onChange={(e) => setDecisionStatus(e.target.value as AdmissionStatus)}>
-                    <option value={AdmissionStatus.UNDER_REVIEW}>Under Review</option>
-                    <option value={AdmissionStatus.DOCUMENTS_PENDING}>Documents Pending</option>
-                    <option value={AdmissionStatus.ASSESSMENT_PENDING}>Assessment Pending</option>
-                    <option value={AdmissionStatus.APPROVED}>Approved</option>
-                    <option value={AdmissionStatus.REJECTED}>Rejected</option>
-                    <option value={AdmissionStatus.DEFERRED}>Deferred</option>
-                    <option value={AdmissionStatus.WITHDRAWN}>Withdrawn</option>
+                    {canReviewApp && (
+                      <>
+                        <option value={AdmissionStatus.UNDER_REVIEW}>Under Review</option>
+                        <option value={AdmissionStatus.DOCUMENTS_PENDING}>Documents Pending</option>
+                        <option value={AdmissionStatus.ASSESSMENT_PENDING}>Assessment Pending</option>
+                      </>
+                    )}
+                    {canApproveApp && <option value={AdmissionStatus.APPROVED}>Approved</option>}
+                    {canRejectApp && (
+                      <>
+                        <option value={AdmissionStatus.REJECTED}>Rejected</option>
+                        <option value={AdmissionStatus.DEFERRED}>Deferred</option>
+                        <option value={AdmissionStatus.WITHDRAWN}>Withdrawn</option>
+                      </>
+                    )}
                   </Select>
                   <Input placeholder="Decision notes..." value={decisionNotes} onChange={(e) => setDecisionNotes(e.target.value)} />
                   <Button size="sm" onClick={() => decisionMut.mutate()} isLoading={decisionMut.isPending}>
@@ -802,19 +1065,20 @@ export function AdmissionsPage() {
               <h4 className="text-xs font-semibold uppercase text-[#64748B]">
                 3. Offer Letters (Accepting starts Student Registration separately)
               </h4>
-              {(activeDetail.status === AdmissionStatus.APPROVED ||
-                activeDetail.status === AdmissionStatus.OFFER_ISSUED) && (
-                <div className="flex gap-2">
-                  <Input
-                    placeholder="Conditions (optional)..."
-                    value={offerConditions}
-                    onChange={(e) => setOfferConditions(e.target.value)}
-                  />
-                  <Button size="sm" variant="teal" onClick={() => issueOfferMut.mutate()} isLoading={issueOfferMut.isPending}>
-                    Issue Offer Letter
-                  </Button>
-                </div>
-              )}
+              {canApproveApp &&
+                (activeDetail.status === AdmissionStatus.APPROVED ||
+                  activeDetail.status === AdmissionStatus.OFFER_ISSUED) && (
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder="Conditions (optional)..."
+                      value={offerConditions}
+                      onChange={(e) => setOfferConditions(e.target.value)}
+                    />
+                    <Button size="sm" variant="teal" onClick={() => issueOfferMut.mutate()} isLoading={issueOfferMut.isPending}>
+                      Issue Offer Letter
+                    </Button>
+                  </div>
+                )}
               {(activeDetail.offers ?? []).map((offer) => (
                 <div key={offer.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-3 text-xs">
                   <div>

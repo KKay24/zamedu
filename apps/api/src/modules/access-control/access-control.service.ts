@@ -6,10 +6,24 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { RoleScope } from '@prisma/client';
+import { PERMISSIONS } from '@zamedu/types';
 import { AuthenticatedUser, VerifiedTenantContext } from '../../common/types/request-context';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { CreateRoleDto, UpdateRolePermissionsDto } from './dto/access-control.dto';
+
+const PLATFORM_ONLY_PERMISSION_CODES = new Set<string>([
+  PERMISSIONS.INSTITUTION_CREATE,
+  PERMISSIONS.INSTITUTION_ONBOARD,
+  PERMISSIONS.CAMPUS_CREATE,
+  PERMISSIONS.AUDIT_READ,
+  PERMISSIONS.SUBSCRIPTIONS_MANAGE,
+  PERMISSIONS.INTEGRATIONS_MANAGE,
+]);
+
+function isPlatformOnlyPermission(code: string): boolean {
+  return code.startsWith('platform.') || PLATFORM_ONLY_PERMISSION_CODES.has(code);
+}
 
 @Injectable()
 export class AccessControlService {
@@ -18,12 +32,26 @@ export class AccessControlService {
     private readonly auditLogs: AuditLogsService,
   ) {}
 
-  async listPermissions() {
-    return this.prisma.withPlatformContext((tx) =>
+  async listPermissions(ctx?: VerifiedTenantContext) {
+    const all = await this.prisma.withPlatformContext((tx) =>
       tx.permission.findMany({
         orderBy: [{ module: 'asc' }, { code: 'asc' }],
       }),
     );
+    if (ctx && !ctx.isPlatformScope) {
+      return all.filter((p) => !isPlatformOnlyPermission(p.code));
+    }
+    return all;
+  }
+
+  private assertAllowedPermissionCodes(codes: string[], ctx: VerifiedTenantContext) {
+    if (ctx.isPlatformScope) return;
+    const forbidden = codes.filter((c) => isPlatformOnlyPermission(c));
+    if (forbidden.length > 0) {
+      throw new ForbiddenException(
+        `You are not authorised to assign platform-only permissions: ${forbidden.join(', ')}`,
+      );
+    }
   }
 
   async listRoles(ctx: VerifiedTenantContext, filterTenantId?: string) {
@@ -96,9 +124,16 @@ export class AccessControlService {
       });
 
       if (dto.permissionCodes && dto.permissionCodes.length > 0) {
+        const uniqueCodes = Array.from(new Set(dto.permissionCodes));
+        this.assertAllowedPermissionCodes(uniqueCodes, ctx);
         const permissions = await tx.permission.findMany({
-          where: { code: { in: dto.permissionCodes } },
+          where: { code: { in: uniqueCodes } },
         });
+        if (permissions.length !== uniqueCodes.length) {
+          const found = new Set(permissions.map((p: any) => p.code));
+          const missing = uniqueCodes.filter((c) => !found.has(c));
+          throw new BadRequestException(`Unknown permission code(s): ${missing.join(', ')}`);
+        }
         for (const perm of permissions) {
           await tx.rolePermission.create({
             data: { roleId: role.id, permissionId: perm.id },
@@ -153,9 +188,17 @@ export class AccessControlService {
         throw new ForbiddenException('Cannot modify roles belonging to another tenant');
       }
 
+      const uniqueCodes = Array.from(new Set(dto.permissionCodes));
+      this.assertAllowedPermissionCodes(uniqueCodes, ctx);
+
       const permissions = await tx.permission.findMany({
-        where: { code: { in: dto.permissionCodes } },
+        where: { code: { in: uniqueCodes } },
       });
+      if (permissions.length !== uniqueCodes.length) {
+        const found = new Set(permissions.map((p: any) => p.code));
+        const missing = uniqueCodes.filter((c) => !found.has(c));
+        throw new BadRequestException(`Unknown permission code(s): ${missing.join(', ')}`);
+      }
 
       await tx.rolePermission.deleteMany({ where: { roleId: role.id } });
       for (const perm of permissions) {

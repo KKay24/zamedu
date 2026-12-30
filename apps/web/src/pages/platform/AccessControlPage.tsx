@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Save, ShieldCheck } from 'lucide-react';
-import { RoleScope, type RoleDto } from '@zamedu/types';
+import { PERMISSIONS, RoleScope, type RoleDto } from '@zamedu/types';
 import { useAuth } from '@/lib/auth-context';
+import { buildUserAccessProfile } from '@/lib/navigation-access';
 import {
   Alert,
   Badge,
@@ -17,8 +18,10 @@ import {
 import { cn } from '@/lib/cn';
 
 export function AccessControlPage() {
-  const { api, user } = useAuth();
+  const { api, user, activeTenantId, activeInstitutionId } = useAuth();
   const queryClient = useQueryClient();
+  const access = buildUserAccessProfile(user, activeTenantId, activeInstitutionId);
+  const canManageRoles = access.hasAnyPermission(PERMISSIONS.ROLE_MANAGE);
 
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
   const [draftPermissions, setDraftPermissions] = useState<Set<string> | null>(null);
@@ -57,13 +60,30 @@ export function AccessControlPage() {
 
   const groupedPermissions = useMemo(() => {
     const groups = new Map<string, typeof permissionsQuery.data>();
+    const platformOnly = new Set<string>([
+      PERMISSIONS.INSTITUTION_CREATE,
+      PERMISSIONS.INSTITUTION_ONBOARD,
+      PERMISSIONS.CAMPUS_CREATE,
+      PERMISSIONS.AUDIT_READ,
+      PERMISSIONS.SUBSCRIPTIONS_MANAGE,
+      PERMISSIONS.INTEGRATIONS_MANAGE,
+    ]);
     for (const perm of permissionsQuery.data ?? []) {
+      if (
+        !user?.isPlatformAdmin &&
+        (perm.code.startsWith('platform.') ||
+          perm.module === 'saas' ||
+          perm.module === 'integrations' ||
+          platformOnly.has(perm.code))
+      ) {
+        continue;
+      }
       const existing = groups.get(perm.module) ?? [];
       existing.push(perm);
       groups.set(perm.module, existing);
     }
     return Array.from(groups.entries());
-  }, [permissionsQuery.data]);
+  }, [permissionsQuery.data, user?.isPlatformAdmin]);
 
   const savePermissionsMutation = useMutation({
     mutationFn: () => {
@@ -101,6 +121,10 @@ export function AccessControlPage() {
       setRoleName('');
       setRoleDescription('');
       setCreateError(null);
+      setSaveNotice({
+        type: 'success',
+        msg: `Custom role "${created.name}" created. Select permissions below and click Save Matrix.`,
+      });
     },
     onError: (err) => {
       setCreateError(err instanceof Error ? err.message : 'Unable to create role');
@@ -134,8 +158,19 @@ export function AccessControlPage() {
     return <LoadingState label="Loading roles and permission matrix..." />;
   }
 
+  if (rolesQuery.isError || permissionsQuery.isError) {
+    return (
+      <Alert variant="error">
+        Unable to load roles and permissions. Please ensure you have permission to view Access
+        Control and refresh the page.
+      </Alert>
+    );
+  }
+
   const canEditSelected =
-    selectedRole && (!selectedRole.isSystem || Boolean(user?.isPlatformAdmin));
+    canManageRoles &&
+    selectedRole &&
+    (!selectedRole.isSystem || Boolean(user?.isPlatformAdmin));
 
   return (
     <div className="space-y-6">
@@ -149,10 +184,12 @@ export function AccessControlPage() {
             hardcoded role names.
           </p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
-          Create Custom Role
-        </Button>
+        {canManageRoles && (
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" />
+            Create Custom Role
+          </Button>
+        )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">

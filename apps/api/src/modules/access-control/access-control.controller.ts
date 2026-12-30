@@ -15,8 +15,8 @@ export class AccessControlController {
 
   @Get('permissions')
   @RequirePermissions(PERMISSIONS.PERMISSION_READ)
-  listPermissions() {
-    return this.accessControlService.listPermissions();
+  listPermissions(@TenantCtx() ctx: VerifiedTenantContext) {
+    return this.accessControlService.listPermissions(ctx);
   }
 
   @Get('roles')

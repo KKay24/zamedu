@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import {
   AdmissionStatus,
+  DocumentOwnerType,
+  DocumentReviewStatus,
   EnrollmentStatus,
   Gender,
   OfferStatus,
@@ -14,7 +16,11 @@ import {
   RegistrationStatus,
   RegistrationType,
 } from '@prisma/client';
+import { createHash, randomUUID } from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
 import PDFDocument from 'pdfkit';
+import { PERMISSIONS } from '@zamedu/types';
 import { AuthenticatedUser, VerifiedTenantContext } from '../../common/types/request-context';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -250,6 +256,48 @@ export class AdmissionsService {
   // APPLICATIONS LIST, DETAIL, CREATE, PUBLIC SUBMIT, DRAFT UPDATE, SUBMIT
   // ==========================================================================
 
+  private isAdmissionsStaff(ctx: VerifiedTenantContext): boolean {
+    return (
+      ctx.isPlatformScope ||
+      ctx.permissions.has(PERMISSIONS.ADMISSIONS_MANAGE) ||
+      ctx.permissions.has(PERMISSIONS.ADMISSIONS_APPLICATION_REVIEW) ||
+      ctx.permissions.has(PERMISSIONS.ADMISSIONS_APPLICATION_APPROVE) ||
+      ctx.permissions.has(PERMISSIONS.ADMISSIONS_APPLICATION_REJECT) ||
+      ctx.permissions.has(PERMISSIONS.STUDENTS_REGISTRATION_CONFIGURE)
+    );
+  }
+
+  private async buildSelfScopedAdmissionWhere(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    actor: AuthenticatedUser,
+  ): Promise<Prisma.AdmissionApplicationWhereInput> {
+    const [guardians, students] = await Promise.all([
+      tx.guardian.findMany({
+        where: { tenantId, userId: actor.id },
+        select: { phone: true, email: true },
+      }),
+      tx.student.findMany({
+        where: { tenantId, userId: actor.id },
+        select: { id: true, email: true },
+      }),
+    ]);
+
+    const matchers: Prisma.AdmissionApplicationWhereInput[] = [];
+    if (actor.email) {
+      matchers.push({ guardianEmail: { equals: actor.email, mode: 'insensitive' } });
+    }
+    for (const g of guardians) {
+      if (g.phone) matchers.push({ guardianPhone: g.phone });
+      if (g.email) matchers.push({ guardianEmail: { equals: g.email, mode: 'insensitive' } });
+    }
+    for (const s of students) {
+      matchers.push({ convertedStudentId: s.id });
+      if (s.email) matchers.push({ guardianEmail: { equals: s.email, mode: 'insensitive' } });
+    }
+    return matchers.length > 0 ? { OR: matchers } : { id: '00000000-0000-0000-0000-000000000000' };
+  }
+
   async findAll(
     ctx: VerifiedTenantContext,
     query: {
@@ -262,6 +310,7 @@ export class AdmissionsService {
       page?: number;
       limit?: number;
     },
+    actor?: AuthenticatedUser,
   ) {
     const page = Math.max(1, query.page ?? 1);
     const limit = Math.min(100, Math.max(1, query.limit ?? 20));
@@ -302,27 +351,44 @@ export class AdmissionsService {
     const instId = query.institutionId ?? ctx.institutionId ?? undefined;
     if (instId) where.institutionId = instId;
 
-    const [data, total] = await this.prisma.withTenantContext(ctx.tenantId, async (tx) => [
-      await tx.admissionApplication.findMany({
-        where,
-        include: APPLICATION_INCLUDE,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limit,
-      }),
-      await tx.admissionApplication.count({ where }),
-    ]);
+    const [data, total] = await this.prisma.withTenantContext(ctx.tenantId, async (tx) => {
+      let effectiveWhere: Prisma.AdmissionApplicationWhereInput = where;
+      if (actor && !this.isAdmissionsStaff(ctx)) {
+        const selfScope = await this.buildSelfScopedAdmissionWhere(tx, ctx.tenantId!, actor);
+        effectiveWhere = { AND: [where, selfScope] };
+      }
+      return [
+        await tx.admissionApplication.findMany({
+          where: effectiveWhere,
+          include: APPLICATION_INCLUDE,
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: limit,
+        }),
+        await tx.admissionApplication.count({ where: effectiveWhere }),
+      ];
+    });
 
     return { data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
   }
 
-  async findOne(id: string, ctx: VerifiedTenantContext) {
+  async findOne(id: string, ctx: VerifiedTenantContext, actor?: AuthenticatedUser) {
     return this.runner(ctx)(async (tx) => {
       const app = await tx.admissionApplication.findUnique({
         where: { id },
         include: APPLICATION_INCLUDE,
       });
       if (!app) throw new NotFoundException('Admission application not found');
+      if (actor && !this.isAdmissionsStaff(ctx)) {
+        const selfScope = await this.buildSelfScopedAdmissionWhere(tx, app.tenantId, actor);
+        const allowed = await tx.admissionApplication.findFirst({
+          where: { id: app.id, AND: [selfScope] },
+          select: { id: true },
+        });
+        if (!allowed) {
+          throw new ForbiddenException('You are not authorised to view this admission application');
+        }
+      }
       const history = await tx.lifecycleStatusHistory.findMany({
         where: { tenantId: app.tenantId, entityType: 'ADMISSION', entityId: app.id },
         orderBy: { createdAt: 'desc' },
@@ -360,6 +426,7 @@ export class AdmissionsService {
           secondaryColor: true,
           logoUrl: true,
           currency: true,
+          settings: true,
           tenant: { select: { slug: true } },
         },
       });
@@ -388,6 +455,15 @@ export class AdmissionsService {
         }),
       ]);
 
+      const settingsObj = (found.settings as Record<string, unknown> | null) ?? {};
+      const admissionsCfg = (settingsObj.admissions as Record<string, unknown> | null) ?? {};
+      const applicationFee =
+        typeof admissionsCfg.applicationFee === 'number' || typeof admissionsCfg.applicationFee === 'string'
+          ? Number(admissionsCfg.applicationFee)
+          : null;
+      const paymentInstructions =
+        typeof admissionsCfg.procedure === 'string' ? admissionsCfg.procedure : null;
+
       return {
         name: found.name,
         code: found.code,
@@ -403,6 +479,8 @@ export class AdmissionsService {
         secondaryColor: found.secondaryColor,
         logoUrl: found.logoUrl,
         currency: found.currency,
+        applicationFee,
+        paymentInstructions,
         campuses,
         academicYears,
         gradeLevels,
@@ -469,6 +547,32 @@ export class AdmissionsService {
       const applicationNumber = `APP-${year}-${String(seq).padStart(4, '0')}`;
       const initialStatus = dto.saveAsDraft ? AdmissionStatus.DRAFT : AdmissionStatus.SUBMITTED;
 
+      const sanitizedPayment = dto.paymentSubmission
+        ? {
+            method: String(dto.paymentSubmission.method ?? 'PAY_AT_CAMPUS').slice(0, 40),
+            reference: dto.paymentSubmission.reference
+              ? String(dto.paymentSubmission.reference).trim().slice(0, 120)
+              : null,
+            payerName: dto.paymentSubmission.payerName
+              ? String(dto.paymentSubmission.payerName).trim().slice(0, 140)
+              : null,
+            payerPhone: dto.paymentSubmission.payerPhone
+              ? String(dto.paymentSubmission.payerPhone).trim().slice(0, 40)
+              : null,
+            amountDeclared: dto.paymentSubmission.amountDeclared
+              ? String(dto.paymentSubmission.amountDeclared).trim().slice(0, 30)
+              : null,
+            submittedAt: new Date().toISOString(),
+            // Never treat a client-submitted payment reference as proof of settlement!
+            verificationStatus: 'PENDING_VERIFICATION',
+          }
+        : undefined;
+
+      const mergedCustomResponses: Record<string, unknown> = {
+        ...(dto.customResponses ?? {}),
+        ...(sanitizedPayment ? { paymentSubmission: sanitizedPayment } : {}),
+      };
+
       const application = await tx.admissionApplication.create({
         data: {
           tenantId,
@@ -507,7 +611,10 @@ export class AdmissionsService {
           entryRoute: dto.entryRoute?.trim() || null,
           sponsorshipType: dto.sponsorshipType?.trim() || null,
           subjectPreferences: (dto.subjectPreferences ?? Prisma.JsonNull) as Prisma.InputJsonValue,
-          customResponses: (dto.customResponses ?? Prisma.JsonNull) as Prisma.InputJsonValue,
+          customResponses:
+            Object.keys(mergedCustomResponses).length > 0
+              ? (mergedCustomResponses as Prisma.InputJsonValue)
+              : (Prisma.JsonNull as unknown as Prisma.InputJsonValue),
           consentSnapshot: (dto.consentSnapshot ?? Prisma.JsonNull) as Prisma.InputJsonValue,
           guardianName: dto.guardianName.trim(),
           guardianRelationship: dto.guardianRelationship?.trim() || 'Parent',
@@ -519,6 +626,74 @@ export class AdmissionsService {
         },
         include: APPLICATION_INCLUDE,
       });
+
+      // Persist uploaded supporting documents privately into .private-storage + documents table
+      if (dto.documents && dto.documents.length > 0) {
+        const allowedMimes = new Set([
+          'application/pdf',
+          'image/png',
+          'image/jpeg',
+          'image/webp',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ]);
+        const storageRoot = path.resolve(process.cwd(), '.private-storage');
+        for (const docInput of dto.documents.slice(0, 8)) {
+          const mime = docInput.mimeType.trim().toLowerCase();
+          if (!allowedMimes.has(mime)) {
+            throw new BadRequestException(
+              `File type "${mime}" is not permitted for "${docInput.label}". Allowed: PDF, PNG, JPEG, WEBP, DOCX.`,
+            );
+          }
+          const bytes = Buffer.from(docInput.contentBase64, 'base64');
+          if (bytes.byteLength === 0 || bytes.byteLength > 5 * 1024 * 1024) {
+            throw new BadRequestException(
+              `Document "${docInput.label}" must be between 1 byte and 5 MB.`,
+            );
+          }
+          const safeName =
+            docInput.fileName
+              .replace(/^.*[/\\]/, '')
+              .replace(/[^a-zA-Z0-9._-]/g, '_')
+              .replace(/^\.+/, '')
+              .slice(0, 160) || 'document.bin';
+          const storageKey = `tenants/${tenantId}/${institutionId}/admission/${application.id}/${randomUUID()}-${safeName}`;
+          const fullPath = path.resolve(storageRoot, storageKey);
+          if (!fullPath.startsWith(storageRoot + path.sep)) {
+            throw new ForbiddenException('Invalid document path');
+          }
+          fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+          fs.writeFileSync(fullPath, bytes);
+          const checksum = createHash('sha256').update(bytes).digest('hex');
+
+          const doc = await tx.document.create({
+            data: {
+              tenantId,
+              institutionId,
+              ownerType: DocumentOwnerType.ADMISSION,
+              ownerId: application.id,
+              fileName: safeName,
+              mimeType: mime,
+              sizeBytes: bytes.byteLength,
+              storageProvider: process.env.OBJECT_STORAGE_PROVIDER || 'LOCAL_PRIVATE',
+              storageKey,
+              storageAccessScope: 'PRIVATE',
+              sha256Checksum: checksum,
+              uploadedByUserId: actor?.id ?? null,
+              isConfidential: true,
+            },
+          });
+
+          await tx.studentRegistrationDocument.create({
+            data: {
+              tenantId,
+              applicationId: application.id,
+              documentId: doc.id,
+              label: docInput.label.trim().slice(0, 150),
+              reviewStatus: DocumentReviewStatus.PENDING,
+            },
+          });
+        }
+      }
 
       await recordLifecycleTransition(tx, {
         tenantId,

@@ -1,0 +1,72 @@
+services:
+  - type: web
+    name: zamedu-api
+    runtime: docker
+    dockerfilePath: ./infrastructure/docker/Dockerfile.api
+    dockerContext: .
+    preDeployCommand: /app/node_modules/.bin/prisma migrate deploy --schema /app/apps/api/prisma/schema.prisma
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_PORT
+        value: 4000
+      - key: API_PREFIX
+        value: api/v1
+      - key: DATABASE_URL
+        fromDatabase:
+          name: zamedu-db
+          property: connectionString
+      - key: DATABASE_APP_URL
+        fromDatabase:
+          name: zamedu-db
+          property: connectionString
+      - key: REDIS_HOST
+        fromService:
+          type: redis
+          name: zamedu-redis
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          type: redis
+          name: zamedu-redis
+          property: port
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: MFA_ENCRYPTION_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ZAMEDU_ALLOW_DEMO_SEED
+        value: false
+
+  - type: worker
+    name: zamedu-worker
+    runtime: docker
+    dockerfilePath: ./infrastructure/docker/Dockerfile.worker
+    dockerContext: .
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: REDIS_HOST
+        fromService:
+          type: redis
+          name: zamedu-redis
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          type: redis
+          name: zamedu-redis
+          property: port
+
+  - type: redis
+    name: zamedu-redis
+    ipAllowList: []
+    plan: free
+
+databases:
+  - name: zamedu-db
+    databaseName: zamedu
+    plan: free

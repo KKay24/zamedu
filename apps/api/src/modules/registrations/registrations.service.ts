@@ -19,6 +19,7 @@ import {
   TransferType,
 } from '@prisma/client';
 import PDFDocument from 'pdfkit';
+import { PERMISSIONS } from '@zamedu/types';
 import { AuthenticatedUser, VerifiedTenantContext } from '../../common/types/request-context';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -321,6 +322,70 @@ export class RegistrationsService {
   // STUDENT REGISTRATIONS & RETURNING STUDENT WORKFLOW
   // ==========================================================================
 
+  private isRegistrationStaff(ctx: VerifiedTenantContext): boolean {
+    return (
+      ctx.isPlatformScope ||
+      ctx.permissions.has(PERMISSIONS.ADMISSIONS_MANAGE) ||
+      ctx.permissions.has(PERMISSIONS.STUDENTS_REGISTRATION_VERIFY) ||
+      ctx.permissions.has(PERMISSIONS.STUDENTS_REGISTRATION_APPROVE) ||
+      ctx.permissions.has(PERMISSIONS.STUDENTS_REGISTRATION_CANCEL) ||
+      ctx.permissions.has(PERMISSIONS.STUDENTS_REGISTRATION_CONFIGURE) ||
+      ctx.permissions.has(PERMISSIONS.FINANCE_READ) ||
+      ctx.permissions.has(PERMISSIONS.FINANCE_WRITE)
+    );
+  }
+
+  private async buildSelfScopedRegistrationWhere(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    actor: AuthenticatedUser,
+  ): Promise<Prisma.StudentRegistrationWhereInput> {
+    const [students, guardians] = await Promise.all([
+      tx.student.findMany({
+        where: { tenantId, userId: actor.id },
+        select: { id: true, email: true },
+      }),
+      tx.guardian.findMany({
+        where: { tenantId, userId: actor.id },
+        select: { id: true, phone: true, email: true },
+      }),
+    ]);
+
+    const guardianIds = guardians.map((g) => g.id);
+    const linkedStudentIds = guardianIds.length
+      ? (
+          await tx.studentGuardian.findMany({
+            where: { tenantId, guardianId: { in: guardianIds } },
+            select: { studentId: true },
+          })
+        ).map((sg) => sg.studentId)
+      : [];
+
+    const ownStudentIds = Array.from(
+      new Set([...students.map((s) => s.id), ...linkedStudentIds]),
+    );
+    const matchers: Prisma.StudentRegistrationWhereInput[] = [];
+    if (ownStudentIds.length > 0) {
+      matchers.push({ studentId: { in: ownStudentIds } });
+    }
+    if (actor.email) {
+      matchers.push({
+        application: { guardianEmail: { equals: actor.email, mode: 'insensitive' } },
+      });
+    }
+    for (const g of guardians) {
+      if (g.phone) {
+        matchers.push({ application: { guardianPhone: g.phone } });
+      }
+      if (g.email) {
+        matchers.push({
+          application: { guardianEmail: { equals: g.email, mode: 'insensitive' } },
+        });
+      }
+    }
+    return matchers.length > 0 ? { OR: matchers } : { id: '00000000-0000-0000-0000-000000000000' };
+  }
+
   async listRegistrations(
     ctx: VerifiedTenantContext,
     query: {
@@ -331,6 +396,7 @@ export class RegistrationsService {
       page?: number;
       limit?: number;
     },
+    actor?: AuthenticatedUser,
   ) {
     const page = Math.max(1, query.page ?? 1);
     const limit = Math.min(100, Math.max(1, query.limit ?? 25));
@@ -371,27 +437,44 @@ export class RegistrationsService {
     const instId = query.institutionId ?? ctx.institutionId ?? undefined;
     if (instId) where.institutionId = instId;
 
-    const [data, total] = await this.prisma.withTenantContext(ctx.tenantId, async (tx) => [
-      await tx.studentRegistration.findMany({
-        where,
-        include: REGISTRATION_INCLUDE,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limit,
-      }),
-      await tx.studentRegistration.count({ where }),
-    ]);
+    const [data, total] = await this.prisma.withTenantContext(ctx.tenantId, async (tx) => {
+      let effectiveWhere: Prisma.StudentRegistrationWhereInput = where;
+      if (actor && !this.isRegistrationStaff(ctx)) {
+        const selfScope = await this.buildSelfScopedRegistrationWhere(tx, ctx.tenantId!, actor);
+        effectiveWhere = { AND: [where, selfScope] };
+      }
+      return [
+        await tx.studentRegistration.findMany({
+          where: effectiveWhere,
+          include: REGISTRATION_INCLUDE,
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: limit,
+        }),
+        await tx.studentRegistration.count({ where: effectiveWhere }),
+      ];
+    });
 
     return { data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } };
   }
 
-  async getRegistration(id: string, ctx: VerifiedTenantContext) {
+  async getRegistration(id: string, ctx: VerifiedTenantContext, actor?: AuthenticatedUser) {
     return this.runner(ctx)(async (tx) => {
       const reg = await tx.studentRegistration.findUnique({
         where: { id },
         include: REGISTRATION_INCLUDE,
       });
       if (!reg) throw new NotFoundException('Student registration not found');
+      if (actor && !this.isRegistrationStaff(ctx)) {
+        const selfScope = await this.buildSelfScopedRegistrationWhere(tx, reg.tenantId, actor);
+        const allowed = await tx.studentRegistration.findFirst({
+          where: { id: reg.id, AND: [selfScope] },
+          select: { id: true },
+        });
+        if (!allowed) {
+          throw new ForbiddenException('You are not authorised to view this registration record');
+        }
+      }
       const history = await tx.lifecycleStatusHistory.findMany({
         where: { tenantId: reg.tenantId, entityType: 'REGISTRATION', entityId: reg.id },
         orderBy: { createdAt: 'desc' },

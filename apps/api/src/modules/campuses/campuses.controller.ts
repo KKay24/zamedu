@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { PERMISSIONS } from '@zamedu/types';
 import { CurrentUser, TenantCtx } from '../../common/decorators/current-user.decorator';
@@ -29,6 +29,9 @@ export class CampusesController {
     @TenantCtx() ctx: VerifiedTenantContext,
     @CurrentUser() actor: AuthenticatedUser,
   ) {
+    if (!ctx.isPlatformScope) {
+      throw new ForbiddenException('Campus onboarding is managed exclusively by ZAMEDU.');
+    }
     return this.campusesService.create(dto, ctx, actor);
   }
 

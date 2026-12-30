@@ -120,6 +120,7 @@ export class RegistrationsController {
   )
   listRegistrations(
     @TenantCtx() ctx: VerifiedTenantContext,
+    @CurrentUser() actor: AuthenticatedUser,
     @Query('institutionId') institutionId?: string,
     @Query('status') status?: RegistrationStatus,
     @Query('registrationType') registrationType?: RegistrationType,
@@ -127,14 +128,18 @@ export class RegistrationsController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.service.listRegistrations(ctx, {
-      institutionId,
-      status,
-      registrationType,
-      search,
-      page: page ? Number(page) : 1,
-      limit: limit ? Number(limit) : 25,
-    });
+    return this.service.listRegistrations(
+      ctx,
+      {
+        institutionId,
+        status,
+        registrationType,
+        search,
+        page: page ? Number(page) : 1,
+        limit: limit ? Number(limit) : 25,
+      },
+      actor,
+    );
   }
 
   @Get('registrations/:id')
@@ -146,8 +151,9 @@ export class RegistrationsController {
   getRegistration(
     @Param('id', ParseUUIDPipe) id: string,
     @TenantCtx() ctx: VerifiedTenantContext,
+    @CurrentUser() actor: AuthenticatedUser,
   ) {
-    return this.service.getRegistration(id, ctx);
+    return this.service.getRegistration(id, ctx, actor);
   }
 
   @Post('registrations')
@@ -468,8 +474,12 @@ export class RegistrationsController {
   @Get('reports/admissions-registration')
   @RequireAnyPermission(
     PERMISSIONS.ADMISSIONS_MANAGE,
-    PERMISSIONS.ADMISSIONS_APPLICATION_VIEW,
-    PERMISSIONS.STUDENTS_REGISTRATION_VIEW,
+    PERMISSIONS.ADMISSIONS_APPLICATION_REVIEW,
+    PERMISSIONS.ADMISSIONS_APPLICATION_APPROVE,
+    PERMISSIONS.STUDENTS_REGISTRATION_VERIFY,
+    PERMISSIONS.STUDENTS_REGISTRATION_APPROVE,
+    PERMISSIONS.STUDENTS_REGISTRATION_CONFIGURE,
+    PERMISSIONS.FINANCE_READ,
   )
   async getReport(
     @TenantCtx() ctx: VerifiedTenantContext,

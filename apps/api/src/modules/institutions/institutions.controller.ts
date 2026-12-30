@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   ParseUUIDPipe,
@@ -59,6 +60,9 @@ export class InstitutionsController {
     @TenantCtx() ctx: VerifiedTenantContext,
     @CurrentUser() actor: AuthenticatedUser,
   ) {
+    if (!ctx.isPlatformScope) {
+      throw new ForbiddenException('Institution creation is managed exclusively by ZAMEDU.');
+    }
     return this.institutionsService.create(dto, ctx, actor);
   }
 
@@ -69,6 +73,9 @@ export class InstitutionsController {
     @TenantCtx() ctx: VerifiedTenantContext,
     @CurrentUser() actor: AuthenticatedUser,
   ) {
+    if (!ctx.isPlatformScope) {
+      throw new ForbiddenException('Institution onboarding is managed exclusively by ZAMEDU.');
+    }
     return this.institutionsService.onboard(dto, ctx, actor);
   }
 

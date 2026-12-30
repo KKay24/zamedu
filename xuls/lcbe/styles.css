@@ -576,8 +576,8 @@ a.utility-item:hover {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 30%;
-  filter: saturate(1.04) brightness(0.92);
+  object-position: center 25%;
+  filter: saturate(1.06) contrast(1.03) brightness(1);
 }
 
 .hero__overlay {
@@ -586,16 +586,16 @@ a.utility-item:hover {
   background:
     linear-gradient(
       95deg,
-      rgba(26, 7, 42, 0.94) 0%,
-      rgba(42, 13, 63, 0.84) 44%,
-      rgba(42, 13, 63, 0.42) 78%,
-      rgba(26, 7, 42, 0.28) 100%
+      rgba(12, 12, 16, 0.72) 0%,
+      rgba(12, 12, 16, 0.36) 38%,
+      rgba(12, 12, 16, 0.04) 68%,
+      transparent 100%
     ),
     linear-gradient(
       to top,
-      rgba(26, 7, 42, 0.92) 0%,
-      rgba(26, 7, 42, 0.18) 40%,
-      transparent 100%
+      rgba(12, 12, 16, 0.55) 0%,
+      rgba(12, 12, 16, 0.08) 28%,
+      transparent 55%
     );
   z-index: 1;
 }
@@ -607,11 +607,8 @@ a.utility-item:hover {
   padding-bottom: 54px;
 }
 
-.hero__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(260px, 0.55fr);
-  align-items: center;
-  gap: 44px;
+.hero__body {
+  max-width: 620px;
 }
 
 .hero__pill {
@@ -639,6 +636,7 @@ a.utility-item:hover {
   margin: 0 0 18px;
   color: var(--white);
   text-wrap: balance;
+  text-shadow: 0 2px 22px rgba(0, 0, 0, 0.5);
 }
 
 .hero__title span {
@@ -658,9 +656,10 @@ a.utility-item:hover {
 .hero__lead {
   font-size: 1.04rem;
   line-height: 1.72;
-  color: rgba(255, 255, 255, 0.86);
+  color: rgba(255, 255, 255, 0.94);
   max-width: 56ch;
   margin: 0 0 32px;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.5);
 }
 
 .hero__actions {

@@ -25,12 +25,14 @@ import {
   FeeFrequency,
   InvoiceStatus,
   PaymentMethod,
+  PERMISSIONS,
   SettlementStatus,
   type InvoiceDto,
   type PaymentDto,
 } from '@zamedu/types';
 import { SUPPORTED_CURRENCIES, formatCurrency } from '@zamedu/utils';
 import { useAuth } from '@/lib/auth-context';
+import { buildUserAccessProfile } from '@/lib/navigation-access';
 import {
   Alert,
   Badge,
@@ -48,8 +50,11 @@ import { cn } from '@/lib/cn';
 type Tab = 'overview' | 'invoices' | 'payments' | 'structures' | 'refunds';
 
 export function FinancePage() {
-  const { api } = useAuth();
+  const { api, user, activeTenantId, activeInstitutionId } = useAuth();
   const queryClient = useQueryClient();
+  const access = buildUserAccessProfile(user, activeTenantId, activeInstitutionId);
+  const canWriteFinance = access.hasAnyPermission(PERMISSIONS.FINANCE_WRITE);
+  const canApproveRefunds = access.hasAnyPermission(PERMISSIONS.FINANCE_REFUND_APPROVE);
 
   const [institutionId, setInstitutionId] = useState('');
   const [tab, setTab] = useState<Tab>('overview');
@@ -499,22 +504,24 @@ export function FinancePage() {
       {/* TAB 2: INVOICES */}
       {tab === 'invoices' && (
         <div className="space-y-4">
-          <div className="flex justify-end">
-            <Button
-              onClick={() => {
-                setInvoiceForm({
-                  studentId: studentsQuery.data?.data[0]?.id ?? '',
-                  academicYearId: yearsQuery.data?.[0]?.id ?? '',
-                  feeStructureId: structuresQuery.data?.[0]?.id ?? '',
-                  dueDate: '',
-                });
-                setInvoiceOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" />
-              Issue Student Invoice
-            </Button>
-          </div>
+          {canWriteFinance && (
+            <div className="flex justify-end">
+              <Button
+                onClick={() => {
+                  setInvoiceForm({
+                    studentId: studentsQuery.data?.data[0]?.id ?? '',
+                    academicYearId: yearsQuery.data?.[0]?.id ?? '',
+                    feeStructureId: structuresQuery.data?.[0]?.id ?? '',
+                    dueDate: '',
+                  });
+                  setInvoiceOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                Issue Student Invoice
+              </Button>
+            </div>
+          )}
           {invoicesQuery.isLoading ? (
             <LoadingState label="Loading invoices..." />
           ) : (invoicesQuery.data ?? []).length === 0 ? (
@@ -578,7 +585,7 @@ export function FinancePage() {
                           </Badge>
                         </td>
                         <td className="px-5 py-3.5">
-                          {inv.status !== 'PAID' && inv.status !== 'VOID' && (
+                          {canWriteFinance && inv.status !== 'PAID' && inv.status !== 'VOID' && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -602,25 +609,27 @@ export function FinancePage() {
       {/* TAB 3: PAYMENTS & RECEIPTS */}
       {tab === 'payments' && (
         <div className="space-y-4">
-          <div className="flex justify-end">
-            <Button
-              onClick={() => {
-                setPaymentForm({
-                  studentId: studentsQuery.data?.data[0]?.id ?? '',
-                  amount: '',
-                  currency,
-                  method: PaymentMethod.MTN_MOMO,
-                  providerReference: '',
-                  payerName: '',
-                  payerPhone: '',
-                });
-                setPaymentOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" />
-              Record Payment
-            </Button>
-          </div>
+          {canWriteFinance && (
+            <div className="flex justify-end">
+              <Button
+                onClick={() => {
+                  setPaymentForm({
+                    studentId: studentsQuery.data?.data[0]?.id ?? '',
+                    amount: '',
+                    currency,
+                    method: PaymentMethod.MTN_MOMO,
+                    providerReference: '',
+                    payerName: '',
+                    payerPhone: '',
+                  });
+                  setPaymentOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                Record Payment
+              </Button>
+            </div>
+          )}
           <Card>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -674,17 +683,19 @@ export function FinancePage() {
                       </td>
                       <td className="px-5 py-3.5">
                         <div className="flex flex-wrap gap-1.5">
-                          {p.settlementStatus === SettlementStatus.PENDING_VERIFICATION && (
-                            <Button
-                              size="sm"
-                              variant="teal"
-                              onClick={() => verifyMut.mutate({ id: p.id, settled: true })}
-                            >
-                              <BadgeCheck className="h-3.5 w-3.5" />
-                              Verify Settlement
-                            </Button>
-                          )}
-                          {p.settlementStatus === SettlementStatus.SETTLED &&
+                          {canWriteFinance &&
+                            p.settlementStatus === SettlementStatus.PENDING_VERIFICATION && (
+                              <Button
+                                size="sm"
+                                variant="teal"
+                                onClick={() => verifyMut.mutate({ id: p.id, settled: true })}
+                              >
+                                <BadgeCheck className="h-3.5 w-3.5" />
+                                Verify Settlement
+                              </Button>
+                            )}
+                          {canWriteFinance &&
+                            p.settlementStatus === SettlementStatus.SETTLED &&
                             Number(p.unallocatedAmount) > 0 && (
                               <Button
                                 size="sm"
@@ -726,10 +737,12 @@ export function FinancePage() {
             <CardHeader
               title="Fee Categories"
               action={
-                <Button size="sm" onClick={() => setCatOpen(true)}>
-                  <Plus className="h-3.5 w-3.5" />
-                  Add
-                </Button>
+                canWriteFinance ? (
+                  <Button size="sm" onClick={() => setCatOpen(true)}>
+                    <Plus className="h-3.5 w-3.5" />
+                    Add
+                  </Button>
+                ) : undefined
               }
             />
             <div className="divide-y divide-slate-100">
@@ -751,23 +764,25 @@ export function FinancePage() {
             <CardHeader
               title="Fee Structures"
               action={
-                <Button
-                  size="sm"
-                  variant="teal"
-                  onClick={() => {
-                    setStructForm((f) => ({
-                      ...f,
-                      academicYearId: yearsQuery.data?.[0]?.id ?? '',
-                      gradeLevelId: allGrades[0]?.id ?? '',
-                      feeCategoryId: categoriesQuery.data?.[0]?.id ?? '',
-                      currency,
-                    }));
-                    setStructOpen(true);
-                  }}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  New Structure
-                </Button>
+                canWriteFinance ? (
+                  <Button
+                    size="sm"
+                    variant="teal"
+                    onClick={() => {
+                      setStructForm((f) => ({
+                        ...f,
+                        academicYearId: yearsQuery.data?.[0]?.id ?? '',
+                        gradeLevelId: allGrades[0]?.id ?? '',
+                        feeCategoryId: categoriesQuery.data?.[0]?.id ?? '',
+                        currency,
+                      }));
+                      setStructOpen(true);
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    New Structure
+                  </Button>
+                ) : undefined
               }
             />
             <div className="divide-y divide-slate-100">
@@ -805,20 +820,22 @@ export function FinancePage() {
       {/* TAB 5: REFUNDS */}
       {tab === 'refunds' && (
         <div className="space-y-4">
-          <div className="flex justify-end">
-            <Button
-              onClick={() => {
-                const firstSettled = (paymentsQuery.data ?? []).find(
-                  (p) => p.settlementStatus === SettlementStatus.SETTLED,
-                );
-                setRefundForm({ paymentId: firstSettled?.id ?? '', amount: '', reason: '' });
-                setRefundOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" />
-              Request Refund
-            </Button>
-          </div>
+          {canWriteFinance && (
+            <div className="flex justify-end">
+              <Button
+                onClick={() => {
+                  const firstSettled = (paymentsQuery.data ?? []).find(
+                    (p) => p.settlementStatus === SettlementStatus.SETTLED,
+                  );
+                  setRefundForm({ paymentId: firstSettled?.id ?? '', amount: '', reason: '' });
+                  setRefundOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                Request Refund
+              </Button>
+            </div>
+          )}
           <Card>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -866,7 +883,7 @@ export function FinancePage() {
                           </Badge>
                         </td>
                         <td className="px-5 py-3.5">
-                          {r.status === 'REQUESTED' && (
+                          {canApproveRefunds && r.status === 'REQUESTED' && (
                             <div className="flex gap-1.5">
                               <Button
                                 size="sm"

@@ -2,10 +2,58 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --brand-primary: #173b65;
+  --brand-primary-hover: #102b4a;
+  --brand-secondary: #0d9488;
+  --brand-secondary-hover: #0f766e;
+}
+
 @layer base {
   body {
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     background-color: #f8fafc;
     color: #172033;
   }
+}
+
+/* Dynamic institution brand theme overrides — driven by --brand-primary & --brand-secondary */
+.bg-\[\#173B65\] {
+  background-color: var(--brand-primary) !important;
+}
+.hover\:bg-\[\#102B4A\]:hover,
+.hover\:bg-\[\#1e4a7d\]:hover {
+  background-color: color-mix(in srgb, var(--brand-primary) 86%, black) !important;
+}
+.bg-\[\#173B65\]\/10 {
+  background-color: color-mix(in srgb, var(--brand-primary) 10%, transparent) !important;
+}
+.bg-\[\#173B65\]\/5 {
+  background-color: color-mix(in srgb, var(--brand-primary) 5%, transparent) !important;
+}
+.text-\[\#173B65\] {
+  color: var(--brand-primary) !important;
+}
+.hover\:text-\[\#173B65\]:hover {
+  color: var(--brand-primary) !important;
+}
+.border-\[\#173B65\],
+.border-\[\#173B65\]\/40 {
+  border-color: color-mix(in srgb, var(--brand-primary) 40%, transparent) !important;
+}
+.ring-\[\#173B65\]\/20 {
+  --tw-ring-color: color-mix(in srgb, var(--brand-primary) 22%, transparent) !important;
+}
+
+.bg-\[\#0D9488\] {
+  background-color: var(--brand-secondary) !important;
+}
+.hover\:bg-\[\#0F766E\]:hover {
+  background-color: color-mix(in srgb, var(--brand-secondary) 86%, black) !important;
+}
+.text-\[\#0D9488\] {
+  color: var(--brand-secondary) !important;
+}
+.border-\[\#0D9488\] {
+  border-color: var(--brand-secondary) !important;
 }

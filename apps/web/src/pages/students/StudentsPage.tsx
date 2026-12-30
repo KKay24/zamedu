@@ -1094,7 +1094,7 @@ export function StudentsPage() {
                     </div>
                   </div>
                   <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-5 py-2.5 text-[11px] text-[#64748B]">
-                    <span>{detailStudent.institution?.motto ?? 'Powered by ZAMEDU'}</span>
+                    <span>{detailStudent.institution?.motto ?? 'Powered by kk'}</span>
                     <Badge variant={statusBadgeVariant(detailStudent.status)}>
                       {detailStudent.status}
                     </Badge>

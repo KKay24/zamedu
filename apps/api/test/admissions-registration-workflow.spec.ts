@@ -172,8 +172,7 @@ describe('ZAMEDU — Admissions, Registration & Academic Enrolment Workflow', ()
     campusA2Id = (
       await request(app.getHttpServer())
         .post('/api/v1/campuses')
-        .set('Authorization', `Bearer ${tokenOwnerA}`)
-        .set('X-Tenant-Id', tenantAId)
+        .set('Authorization', `Bearer ${superToken}`)
         .send({ institutionId: instAId, name: 'Annex Campus', code: 'ANX' })
         .expect(201)
     ).body.id;

@@ -219,14 +219,7 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         to: '/institutions',
         label: 'Institutions & Campuses',
         icon: Building2,
-        isVisible: (a) =>
-          a.isPlatformAdmin ||
-          a.hasAnyPermission(
-            PERMISSIONS.INSTITUTION_CREATE,
-            PERMISSIONS.INSTITUTION_UPDATE,
-            PERMISSIONS.CAMPUS_CREATE,
-            PERMISSIONS.CAMPUS_UPDATE,
-          ),
+        isVisible: (a) => a.isPlatformAdmin,
       },
       {
         to: '/onboarding',
@@ -245,9 +238,7 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         to: '/audit-logs',
         label: 'Audit Logs',
         icon: ScrollText,
-        isVisible: (a) =>
-          a.isPlatformAdmin ||
-          a.hasAnyPermission(PERMISSIONS.AUDIT_READ, PERMISSIONS.PLATFORM_AUDIT_READ),
+        isVisible: (a) => a.isPlatformAdmin,
       },
     ],
   },
@@ -316,8 +307,12 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
           !a.isPlatformAdmin &&
           a.hasAnyPermission(
             PERMISSIONS.ADMISSIONS_MANAGE,
-            PERMISSIONS.ADMISSIONS_APPLICATION_VIEW,
-            PERMISSIONS.STUDENTS_REGISTRATION_VIEW,
+            PERMISSIONS.ADMISSIONS_APPLICATION_REVIEW,
+            PERMISSIONS.ADMISSIONS_APPLICATION_APPROVE,
+            PERMISSIONS.STUDENTS_REGISTRATION_VERIFY,
+            PERMISSIONS.STUDENTS_REGISTRATION_APPROVE,
+            PERMISSIONS.STUDENTS_REGISTRATION_CONFIGURE,
+            PERMISSIONS.FINANCE_READ,
           ),
       },
       {
@@ -421,7 +416,98 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
   },
 ];
 
+export function isStudentPortalPersona(access: UserAccessProfile): boolean {
+  if (access.isPlatformAdmin) return false;
+  const hasStaffOrOtherPortal =
+    access.hasAnyRole(
+      SYSTEM_ROLE_CODES.INSTITUTION_OWNER,
+      SYSTEM_ROLE_CODES.SCHOOL_ADMIN,
+      SYSTEM_ROLE_CODES.HEADTEACHER,
+      SYSTEM_ROLE_CODES.DEPUTY_HEADTEACHER,
+      SYSTEM_ROLE_CODES.ADMISSIONS_OFFICER,
+      SYSTEM_ROLE_CODES.REGISTRAR,
+      SYSTEM_ROLE_CODES.BURSAR,
+      SYSTEM_ROLE_CODES.ACCOUNTANT,
+      SYSTEM_ROLE_CODES.TEACHER,
+      SYSTEM_ROLE_CODES.LECTURER,
+      SYSTEM_ROLE_CODES.DEPARTMENT_HEAD,
+      SYSTEM_ROLE_CODES.LIBRARIAN,
+      SYSTEM_ROLE_CODES.SCHOOL_NURSE,
+      SYSTEM_ROLE_CODES.RECEPTIONIST,
+      SYSTEM_ROLE_CODES.PARENT,
+      SYSTEM_ROLE_CODES.GUARDIAN,
+    ) ||
+    access.hasAnyPermission(
+      PERMISSIONS.ACADEMICS_MANAGE,
+      PERMISSIONS.ADMISSIONS_MANAGE,
+      PERMISSIONS.FINANCE_READ,
+      PERMISSIONS.STUDENT_WRITE,
+      PERMISSIONS.ROLE_MANAGE,
+    );
+  return access.hasAnyRole(SYSTEM_ROLE_CODES.STUDENT) && !hasStaffOrOtherPortal;
+}
+
 export function getVisibleNavSections(access: UserAccessProfile): NavSectionConfig[] {
+  if (isStudentPortalPersona(access)) {
+    return [
+      {
+        id: 'student-portal',
+        title: 'Student Portal',
+        items: [
+          {
+            to: '/portal/student',
+            label: 'Dashboard',
+            icon: LayoutDashboard,
+            end: true,
+            isVisible: () => true,
+          },
+          {
+            to: '/portal/student?section=academics',
+            label: 'My Academics',
+            icon: BookOpen,
+            isVisible: () => true,
+          },
+          {
+            to: '/portal/student?section=assignments',
+            label: 'Assignments & Homework',
+            icon: ClipboardList,
+            isVisible: () => true,
+          },
+          {
+            to: '/portal/student?section=timetable',
+            label: 'Timetable & Calendar',
+            icon: CalendarClock,
+            isVisible: () => true,
+          },
+          {
+            to: '/portal/student?section=attendance',
+            label: 'Attendance',
+            icon: CalendarCheck2,
+            isVisible: () => true,
+          },
+          {
+            to: '/portal/student?section=results',
+            label: 'Examinations & Results',
+            icon: Award,
+            isVisible: () => true,
+          },
+          {
+            to: '/library',
+            label: 'E-Library',
+            icon: Library,
+            isVisible: () => true,
+          },
+          {
+            to: '/portal/student?section=finance',
+            label: 'Fees & Finance',
+            icon: Banknote,
+            isVisible: () => true,
+          },
+        ],
+      },
+    ];
+  }
+
   return NAV_SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter((item) => item.isVisible(access)),
