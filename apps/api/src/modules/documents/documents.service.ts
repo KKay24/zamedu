@@ -5,7 +5,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { DocumentOwnerType } from '@prisma/client';
+import { DocumentOwnerType, Prisma } from '@prisma/client';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -202,10 +202,21 @@ export class DocumentsService {
     actor: AuthenticatedUser,
     ttlSeconds = 300,
   ) {
+    const tenantId = ctx.tenantId;
+    if (!ctx.isPlatformScope && !tenantId) {
+      throw new ForbiddenException('Active tenant context is required');
+    }
+
     const runner =
-      ctx.isPlatformScope && !ctx.tenantId
-        ? <T>(fn: (tx: any) => Promise<T>) => this.prisma.withPlatformContext(fn)
-        : <T>(fn: (tx: any) => Promise<T>) => this.prisma.withTenantContext(ctx.tenantId!, fn);
+      ctx.isPlatformScope && !tenantId
+        ? <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) =>
+          this.prisma.withPlatformContext(fn)
+        : <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) => {
+            if (!tenantId) {
+              throw new ForbiddenException('Active tenant context is required');
+            }
+            return this.prisma.withTenantContext(tenantId, fn);
+          };
 
     const doc = await runner(async (tx) => {
       const found = await tx.document.findUnique({ where: { id: documentId } });
