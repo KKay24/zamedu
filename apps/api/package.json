@@ -11,6 +11,7 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:production-demo": "NODE_ENV=production ZAMEDU_ALLOW_DEMO_SEED=true tsx prisma/seed.ts",
     "test": "nest build && vitest run",
     "test:isolation": "nest build && vitest run test/tenant-isolation.spec.ts"
   },

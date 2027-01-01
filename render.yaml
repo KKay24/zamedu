@@ -1,10 +1,10 @@
 services:
   - type: web
     name: zamedu-api
-    runtime: docker
-    dockerfilePath: ./infrastructure/docker/Dockerfile.api
-    dockerContext: .
-    preDeployCommand: /app/node_modules/.bin/prisma migrate deploy --schema /app/apps/api/prisma/schema.prisma
+    runtime: node
+    buildCommand: pnpm run build
+    startCommand: pnpm --filter @zamedu/api start
+    preDeployCommand: pnpm --filter @zamedu/api db:migrate:deploy
     healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_ENV

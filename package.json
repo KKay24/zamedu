@@ -19,7 +19,8 @@
     "db:generate": "pnpm --filter @zamedu/api db:generate",
     "db:migrate": "pnpm --filter @zamedu/api db:migrate",
     "db:migrate:deploy": "pnpm --filter @zamedu/api db:migrate:deploy",
-    "db:seed": "pnpm --filter @zamedu/api db:seed"
+    "db:seed": "pnpm --filter @zamedu/api db:seed",
+    "db:seed:production-demo": "pnpm --filter @zamedu/api db:seed:production-demo"
   },
   "devDependencies": {
     "turbo": "^2.4.4",

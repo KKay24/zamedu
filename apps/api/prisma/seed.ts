@@ -758,9 +758,53 @@ export async function seedCoreCatalog(prisma: PrismaClient) {
   }
 }
 
+async function ensureDemoMembershipRole(
+  prisma: PrismaClient,
+  input: {
+    userId: string;
+    tenantId: string;
+    institutionId: string | null;
+    roleId: string;
+  },
+) {
+  let membership = await prisma.membership.findFirst({
+    where: {
+      userId: input.userId,
+      tenantId: input.tenantId,
+      institutionId: input.institutionId,
+    },
+  });
+
+  if (!membership) {
+    membership = await prisma.membership.create({
+      data: {
+        userId: input.userId,
+        tenantId: input.tenantId,
+        institutionId: input.institutionId,
+        status: MembershipStatus.ACTIVE,
+      },
+    });
+  }
+
+  await prisma.membershipRole.upsert({
+    where: {
+      membershipId_roleId: {
+        membershipId: membership.id,
+        roleId: input.roleId,
+      },
+    },
+    update: {},
+    create: {
+      tenantId: input.tenantId,
+      membershipId: membership.id,
+      roleId: input.roleId,
+    },
+  });
+}
+
 async function seedDevelopmentDemoData(prisma: PrismaClient) {
-  if (process.env.NODE_ENV === 'production' || process.env.ZAMEDU_ALLOW_DEMO_SEED !== 'true') {
-    console.log('[Seed] Skipping demo seed (requires NODE_ENV !== production and ZAMEDU_ALLOW_DEMO_SEED=true).');
+  if (process.env.ZAMEDU_ALLOW_DEMO_SEED !== 'true') {
+    console.log('[Seed] Skipping demo seed (requires ZAMEDU_ALLOW_DEMO_SEED=true).');
     return;
   }
 
@@ -916,22 +960,12 @@ async function seedDevelopmentDemoData(prisma: PrismaClient) {
     },
   });
 
-  const existingMembershipA = await prisma.membership.findFirst({
-    where: { userId: ownerA.id, tenantId: tenantA.id, institutionId: null },
+  await ensureDemoMembershipRole(prisma, {
+    userId: ownerA.id,
+    tenantId: tenantA.id,
+    institutionId: null,
+    roleId: ownerRole.id,
   });
-  if (!existingMembershipA) {
-    const mA = await prisma.membership.create({
-      data: {
-        userId: ownerA.id,
-        tenantId: tenantA.id,
-        institutionId: null,
-        status: MembershipStatus.ACTIVE,
-      },
-    });
-    await prisma.membershipRole.create({
-      data: { tenantId: tenantA.id, membershipId: mA.id, roleId: ownerRole.id },
-    });
-  }
 
   // 3) Demo Tenant B: Copperbelt Institute of Technology
   const tenantB = await prisma.tenant.upsert({
@@ -1023,22 +1057,12 @@ async function seedDevelopmentDemoData(prisma: PrismaClient) {
     },
   });
 
-  const existingMembershipB = await prisma.membership.findFirst({
-    where: { userId: ownerB.id, tenantId: tenantB.id, institutionId: null },
+  await ensureDemoMembershipRole(prisma, {
+    userId: ownerB.id,
+    tenantId: tenantB.id,
+    institutionId: null,
+    roleId: ownerRole.id,
   });
-  if (!existingMembershipB) {
-    const mB = await prisma.membership.create({
-      data: {
-        userId: ownerB.id,
-        tenantId: tenantB.id,
-        institutionId: null,
-        status: MembershipStatus.ACTIVE,
-      },
-    });
-    await prisma.membershipRole.create({
-      data: { tenantId: tenantB.id, membershipId: mB.id, roleId: ownerRole.id },
-    });
-  }
 
   // 4) Phase 2 Demo Academic Structure, Students, Guardians & Admissions for Lusaka Heritage Academy
   const ay2026 = await prisma.academicYear.upsert({
@@ -1869,17 +1893,12 @@ async function seedDevelopmentDemoData(prisma: PrismaClient) {
     where: { id: guardian1.id },
     data: { userId: parentUser.id },
   });
-  const existingParentMem = await prisma.membership.findFirst({
-    where: { userId: parentUser.id, tenantId: tenantA.id, institutionId: instA1.id },
+  await ensureDemoMembershipRole(prisma, {
+    userId: parentUser.id,
+    tenantId: tenantA.id,
+    institutionId: instA1.id,
+    roleId: parentRole.id,
   });
-  if (!existingParentMem) {
-    const pm = await prisma.membership.create({
-      data: { userId: parentUser.id, tenantId: tenantA.id, institutionId: instA1.id, status: MembershipStatus.ACTIVE },
-    });
-    await prisma.membershipRole.create({
-      data: { tenantId: tenantA.id, membershipId: pm.id, roleId: parentRole.id },
-    });
-  }
 
   // Teacher User linked to Kelvin Mwila (StaffProfile STF-001)
   const teacherUser = await prisma.user.upsert({
@@ -1899,17 +1918,12 @@ async function seedDevelopmentDemoData(prisma: PrismaClient) {
     where: { id: teacher1.id },
     data: { userId: teacherUser.id },
   });
-  const existingTeacherMem = await prisma.membership.findFirst({
-    where: { userId: teacherUser.id, tenantId: tenantA.id, institutionId: instA1.id },
+  await ensureDemoMembershipRole(prisma, {
+    userId: teacherUser.id,
+    tenantId: tenantA.id,
+    institutionId: instA1.id,
+    roleId: teacherRole.id,
   });
-  if (!existingTeacherMem) {
-    const tm = await prisma.membership.create({
-      data: { userId: teacherUser.id, tenantId: tenantA.id, institutionId: instA1.id, status: MembershipStatus.ACTIVE },
-    });
-    await prisma.membershipRole.create({
-      data: { tenantId: tenantA.id, membershipId: tm.id, roleId: teacherRole.id },
-    });
-  }
 
   // Student User linked to Natasha Banda (LHA-2026-0001)
   const studentUser = await prisma.user.upsert({
@@ -1928,17 +1942,12 @@ async function seedDevelopmentDemoData(prisma: PrismaClient) {
     where: { id: student1.id },
     data: { userId: studentUser.id },
   });
-  const existingStudentMem = await prisma.membership.findFirst({
-    where: { userId: studentUser.id, tenantId: tenantA.id, institutionId: instA1.id },
+  await ensureDemoMembershipRole(prisma, {
+    userId: studentUser.id,
+    tenantId: tenantA.id,
+    institutionId: instA1.id,
+    roleId: studentRole.id,
   });
-  if (!existingStudentMem) {
-    const sm = await prisma.membership.create({
-      data: { userId: studentUser.id, tenantId: tenantA.id, institutionId: instA1.id, status: MembershipStatus.ACTIVE },
-    });
-    await prisma.membershipRole.create({
-      data: { tenantId: tenantA.id, membershipId: sm.id, roleId: studentRole.id },
-    });
-  }
 
   // Sample School Announcements & Welcome Notifications
   const existingAnn = await prisma.announcement.count({ where: { tenantId: tenantA.id, institutionId: instA1.id } });
@@ -2145,26 +2154,12 @@ async function seedLubonoCollegeDemo(prisma: PrismaClient) {
     },
   });
 
-  const existingMembership = await prisma.membership.findFirst({
-    where: {
-      userId: lubonoOwner.id,
-      tenantId: lubonoTenant.id,
-      institutionId: null,
-    },
+  await ensureDemoMembershipRole(prisma, {
+    userId: lubonoOwner.id,
+    tenantId: lubonoTenant.id,
+    institutionId: null,
+    roleId: ownerRole.id,
   });
-  if (!existingMembership) {
-    const m = await prisma.membership.create({
-      data: {
-        userId: lubonoOwner.id,
-        tenantId: lubonoTenant.id,
-        institutionId: null,
-        status: MembershipStatus.ACTIVE,
-      },
-    });
-    await prisma.membershipRole.create({
-      data: { tenantId: lubonoTenant.id, membershipId: m.id, roleId: ownerRole.id },
-    });
-  }
 
   // Academic Year & January Intake Term
   const ay2027 = await prisma.academicYear.upsert({
@@ -2669,26 +2664,12 @@ async function seedLubonoCollegeDemo(prisma: PrismaClient) {
     },
   });
 
-  const existingStudentMem = await prisma.membership.findFirst({
-    where: {
-      userId: lubonoStudentUser.id,
-      tenantId: lubonoTenant.id,
-      institutionId: lubonoInstitution.id,
-    },
+  await ensureDemoMembershipRole(prisma, {
+    userId: lubonoStudentUser.id,
+    tenantId: lubonoTenant.id,
+    institutionId: lubonoInstitution.id,
+    roleId: studentRole.id,
   });
-  if (!existingStudentMem) {
-    const sm = await prisma.membership.create({
-      data: {
-        userId: lubonoStudentUser.id,
-        tenantId: lubonoTenant.id,
-        institutionId: lubonoInstitution.id,
-        status: MembershipStatus.ACTIVE,
-      },
-    });
-    await prisma.membershipRole.create({
-      data: { tenantId: lubonoTenant.id, membershipId: sm.id, roleId: studentRole.id },
-    });
-  }
 
   const lubonoStudent = await prisma.student.upsert({
     where: {
@@ -3185,26 +3166,12 @@ async function seedPinnacleCollegeDemo(prisma: PrismaClient) {
     },
   });
 
-  const existingOwnerMem = await prisma.membership.findFirst({
-    where: {
-      userId: pinnacleOwner.id,
-      tenantId: pinnacleTenant.id,
-      institutionId: null,
-    },
+  await ensureDemoMembershipRole(prisma, {
+    userId: pinnacleOwner.id,
+    tenantId: pinnacleTenant.id,
+    institutionId: null,
+    roleId: ownerRole.id,
   });
-  if (!existingOwnerMem) {
-    const m = await prisma.membership.create({
-      data: {
-        userId: pinnacleOwner.id,
-        tenantId: pinnacleTenant.id,
-        institutionId: null,
-        status: MembershipStatus.ACTIVE,
-      },
-    });
-    await prisma.membershipRole.create({
-      data: { tenantId: pinnacleTenant.id, membershipId: m.id, roleId: ownerRole.id },
-    });
-  }
 
   // Academic Year & Term
   const ay2027 = await prisma.academicYear.upsert({
@@ -3591,26 +3558,12 @@ async function seedPinnacleCollegeDemo(prisma: PrismaClient) {
     },
   });
 
-  const existingStudentMem = await prisma.membership.findFirst({
-    where: {
-      userId: pinnacleStudentUser.id,
-      tenantId: pinnacleTenant.id,
-      institutionId: pinnacleInstitution.id,
-    },
+  await ensureDemoMembershipRole(prisma, {
+    userId: pinnacleStudentUser.id,
+    tenantId: pinnacleTenant.id,
+    institutionId: pinnacleInstitution.id,
+    roleId: studentRole.id,
   });
-  if (!existingStudentMem) {
-    const sm = await prisma.membership.create({
-      data: {
-        userId: pinnacleStudentUser.id,
-        tenantId: pinnacleTenant.id,
-        institutionId: pinnacleInstitution.id,
-        status: MembershipStatus.ACTIVE,
-      },
-    });
-    await prisma.membershipRole.create({
-      data: { tenantId: pinnacleTenant.id, membershipId: sm.id, roleId: studentRole.id },
-    });
-  }
 
   const pinnacleStudent = await prisma.student.upsert({
     where: {
@@ -3877,13 +3830,23 @@ async function seedPinnacleCollegeDemo(prisma: PrismaClient) {
 }
 
 async function main() {
+  const isProduction = process.env.NODE_ENV === 'production';
+  const demoSeedAuthorized = process.env.ZAMEDU_ALLOW_DEMO_SEED === 'true';
+  if (isProduction && !demoSeedAuthorized) {
+    throw new Error(
+      '[Seed] Production seeding is disabled. Use the explicitly authorized production-demo seed command to opt in.',
+    );
+  }
+
   const prisma = new PrismaClient();
   try {
     await seedCoreCatalog(prisma);
-    await seedDevelopmentDemoData(prisma);
-    if (process.env.ZAMEDU_ALLOW_DEMO_SEED === 'true' && process.env.NODE_ENV !== 'production') {
+    if (demoSeedAuthorized) {
+      await seedDevelopmentDemoData(prisma);
       await seedLubonoCollegeDemo(prisma);
       await seedPinnacleCollegeDemo(prisma);
+    } else {
+      await seedDevelopmentDemoData(prisma);
     }
   } finally {
     await prisma.$disconnect();
