@@ -3,8 +3,7 @@ services:
     name: zamedu-api
     runtime: node
     buildCommand: pnpm run build
-    startCommand: pnpm --filter @zamedu/api start
-    preDeployCommand: pnpm --filter @zamedu/api db:migrate:deploy
+    startCommand: pnpm --filter @zamedu/api start:deploy
     healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_ENV

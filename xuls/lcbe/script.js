@@ -19,7 +19,7 @@
        Leave empty for local preview login mode (not real server security).
      ------------------------------------------------------------------------ */
   const ZAMEDU_CONFIG = {
-    redirectUrl: "https://zamedu-6vul.vercel.app/login?institution=lubono-college-business-education",
+    redirectUrl: "https://zamed.josephjokas17.workers.dev/login?institution=lubono-college-business-education",
     authEndpoint: "",
     sessionKey: "lcbe_zamedu_session",
   };
