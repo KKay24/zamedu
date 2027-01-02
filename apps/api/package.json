@@ -6,7 +6,7 @@
     "build": "prisma generate && nest build",
     "dev": "nest start --watch",
     "start": "node dist/src/main.js",
-    "start:deploy": "node -e \"const u=process.env.DATABASE_URL||''; console.log('DATABASE_URL diagnostics:', {present:!!u, validPrefix:/^(postgresql|postgres):\\/\\//.test(u), firstCharacter:u.charCodeAt(0), length:u.length})\" && prisma migrate deploy && node dist/src/main.js",
+    "start:deploy": "prisma migrate deploy && node dist/src/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
