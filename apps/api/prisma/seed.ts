@@ -18,6 +18,7 @@ import {
   NotificationStatus,
   PaymentMethod,
   PaymentPolicyMode,
+  Prisma,
   PrismaClient,
   RoleScope,
   SettlementStatus,
@@ -643,7 +644,23 @@ const SYSTEM_ROLES: {
   },
 ];
 
-export async function seedCoreCatalog(prisma: PrismaClient) {
+type SeedClient = PrismaClient | Prisma.TransactionClient;
+
+async function runWithPlatformRls<T>(
+  prisma: PrismaClient,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.current_tenant_id', '', true)`;
+      await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'on', true)`;
+      return fn(tx);
+    },
+    { maxWait: 30_000, timeout: 300_000 },
+  );
+}
+
+export async function seedCoreCatalog(prisma: SeedClient) {
   console.log('[Seed] Upserting permissions catalog...');
   const permMap = new Map<string, string>();
   for (const perm of PERMISSION_CATALOG) {
@@ -759,7 +776,7 @@ export async function seedCoreCatalog(prisma: PrismaClient) {
 }
 
 async function ensureDemoMembershipRole(
-  prisma: PrismaClient,
+  prisma: SeedClient,
   input: {
     userId: string;
     tenantId: string;
@@ -802,7 +819,7 @@ async function ensureDemoMembershipRole(
   });
 }
 
-async function seedDevelopmentDemoData(prisma: PrismaClient) {
+async function seedDevelopmentDemoData(prisma: SeedClient) {
   if (process.env.ZAMEDU_ALLOW_DEMO_SEED !== 'true') {
     console.log('[Seed] Skipping demo seed (requires ZAMEDU_ALLOW_DEMO_SEED=true).');
     return;
@@ -2011,7 +2028,7 @@ async function seedDevelopmentDemoData(prisma: PrismaClient) {
   console.log('[Seed] Development/demo seed complete.');
 }
 
-async function seedLubonoCollegeDemo(prisma: PrismaClient) {
+async function seedLubonoCollegeDemo(prisma: SeedClient) {
   const hash = (pw: string) =>
     argon2.hash(pw, {
       type: argon2.argon2id,
@@ -2996,7 +3013,7 @@ async function seedLubonoCollegeDemo(prisma: PrismaClient) {
   console.log('[Seed] Lubono College of Business and Education demo tenant ready.');
 }
 
-async function seedPinnacleCollegeDemo(prisma: PrismaClient) {
+async function seedPinnacleCollegeDemo(prisma: SeedClient) {
   const hash = (pw: string) =>
     argon2.hash(pw, {
       type: argon2.argon2id,
@@ -3840,13 +3857,13 @@ async function main() {
 
   const prisma = new PrismaClient();
   try {
-    await seedCoreCatalog(prisma);
+    await runWithPlatformRls(prisma, (tx) => seedCoreCatalog(tx));
     if (demoSeedAuthorized) {
-      await seedDevelopmentDemoData(prisma);
-      await seedLubonoCollegeDemo(prisma);
-      await seedPinnacleCollegeDemo(prisma);
+      await runWithPlatformRls(prisma, (tx) => seedDevelopmentDemoData(tx));
+      await runWithPlatformRls(prisma, (tx) => seedLubonoCollegeDemo(tx));
+      await runWithPlatformRls(prisma, (tx) => seedPinnacleCollegeDemo(tx));
     } else {
-      await seedDevelopmentDemoData(prisma);
+      await runWithPlatformRls(prisma, (tx) => seedDevelopmentDemoData(tx));
     }
   } finally {
     await prisma.$disconnect();
