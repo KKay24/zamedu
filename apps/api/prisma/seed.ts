@@ -646,18 +646,20 @@ const SYSTEM_ROLES: {
 
 type SeedClient = PrismaClient | Prisma.TransactionClient;
 
-async function runWithPlatformRls<T>(
-  prisma: PrismaClient,
-  fn: (tx: Prisma.TransactionClient) => Promise<T>,
-): Promise<T> {
-  return prisma.$transaction(
-    async (tx) => {
-      await tx.$executeRaw`SELECT set_config('app.current_tenant_id', '', true)`;
-      await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'on', true)`;
-      return fn(tx);
-    },
-    { maxWait: 30_000, timeout: 300_000 },
-  );
+function buildSingleConnectionUrl(rawUrl: string | undefined): string | undefined {
+  if (!rawUrl) return undefined;
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.searchParams.set('connection_limit', '1');
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+async function enablePlatformRlsSession(prisma: PrismaClient) {
+  await prisma.$executeRaw`SELECT set_config('app.current_tenant_id', '', false)`;
+  await prisma.$executeRaw`SELECT set_config('app.bypass_rls', 'on', false)`;
 }
 
 export async function seedCoreCatalog(prisma: SeedClient) {
@@ -701,21 +703,18 @@ export async function seedCoreCatalog(prisma: SeedClient) {
       });
     }
 
-    for (const permCode of roleDef.permissions) {
-      const permissionId = permMap.get(permCode);
-      if (!permissionId) continue;
-      await prisma.rolePermission.upsert({
-        where: {
-          roleId_permissionId: {
-            roleId: role.id,
-            permissionId,
-          },
-        },
-        update: {},
-        create: {
-          roleId: role.id,
-          permissionId,
-        },
+    const rolePermRows = roleDef.permissions
+      .map((permCode) => permMap.get(permCode))
+      .filter((permissionId): permissionId is string => Boolean(permissionId))
+      .map((permissionId) => ({
+        roleId: role.id,
+        permissionId,
+      }));
+
+    if (rolePermRows.length > 0) {
+      await prisma.rolePermission.createMany({
+        data: rolePermRows,
+        skipDuplicates: true,
       });
     }
   }
@@ -3855,15 +3854,17 @@ async function main() {
     );
   }
 
-  const prisma = new PrismaClient();
+  const seedUrl = buildSingleConnectionUrl(process.env.DATABASE_URL);
+  const prisma = new PrismaClient(
+    seedUrl ? { datasources: { db: { url: seedUrl } } } : undefined,
+  );
   try {
-    await runWithPlatformRls(prisma, (tx) => seedCoreCatalog(tx));
+    await enablePlatformRlsSession(prisma);
+    await seedCoreCatalog(prisma);
+    await seedDevelopmentDemoData(prisma);
     if (demoSeedAuthorized) {
-      await runWithPlatformRls(prisma, (tx) => seedDevelopmentDemoData(tx));
-      await runWithPlatformRls(prisma, (tx) => seedLubonoCollegeDemo(tx));
-      await runWithPlatformRls(prisma, (tx) => seedPinnacleCollegeDemo(tx));
-    } else {
-      await runWithPlatformRls(prisma, (tx) => seedDevelopmentDemoData(tx));
+      await seedLubonoCollegeDemo(prisma);
+      await seedPinnacleCollegeDemo(prisma);
     }
   } finally {
     await prisma.$disconnect();
